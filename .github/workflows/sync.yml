@@ -1,5 +1,5 @@
 # Writes each day's WOD (from the right box) into that day's Garmin HIIT/cardio activity, and Strava's copy of it.
-# Triggered every 2 days at 22:17 Israel time by an outside scheduler (see README); GitHub's own
+# Triggered daily at 22:17 Israel time by an outside scheduler (see README); GitHub's own
 # schedule below is only a backup. Can also be started by hand.
 # Logs print counts only, never names, IDs, tokens or workout text.
 # A failed login fails the run, so GitHub emails the repository owner (Strava also fails a run a few days before its monthly login expires).
@@ -7,11 +7,12 @@ name: sync
 
 on:
   schedule:
-    # BACKUP only. The main trigger is cron-job.org calling this workflow every 2 days at 22:17
+    # BACKUP only. The main trigger is cron-job.org calling this workflow daily at 22:17
     # Israel time, because GitHub's scheduler often delays or drops runs on small repos.
-    # 21:47 UTC on odd days = 23:47 Israel (00:47 in summer), 1.5 hours after the main run.
-    # Off the top of the hour on purpose. The sync never writes twice, so a doubled run is harmless.
-    - cron: "47 21 */2 * *"
+    # Daily, because the Even Yehuda booking app only answers for the same day.
+    # 20:47 UTC = 22:47 Israel in winter (23:47 in summer), half an hour after the main run, still
+    # the same day in Israel. Off the top of the hour on purpose. The sync never writes twice.
+    - cron: "47 20 * * *"
   workflow_dispatch:
     inputs:
       date:
@@ -73,6 +74,17 @@ jobs:
           printf '%s' "$CROSSFITEY_SESSION" > "$RUNNER_TEMP/crossfitey_session.json"
           sha256sum "$RUNNER_TEMP/crossfitey_session.json" | cut -d' ' -f1 > "$RUNNER_TEMP/crossfitey.sha"
 
+      - name: Restore Boostapp login from secret (optional)
+        env:
+          BOOSTAPP_SESSION: ${{ secrets.BOOSTAPP_SESSION }}
+        run: |
+          if [ -z "$BOOSTAPP_SESSION" ]; then
+            echo "No Boostapp login set; the second box's bookings can't be checked."
+            exit 0
+          fi
+          umask 077
+          printf '%s' "$BOOSTAPP_SESSION" > "$RUNNER_TEMP/boostapp_session.json"
+
       - name: Restore Strava session from secret (optional)
         env:
           STRAVA_SESSION: ${{ secrets.STRAVA_SESSION }}
@@ -91,6 +103,8 @@ jobs:
           ARBOX_TOKEN: ${{ secrets.ARBOX_TOKEN }}
           # Optional second box. The file is absent when the secret is unset: the sync uses Arbox only.
           CROSSFITEY_SESSION_PATH: ${{ runner.temp }}/crossfitey_session.json
+          # Optional booking check for the second box. Absent file = its bookings can't be checked.
+          BOOSTAPP_SESSION_PATH: ${{ runner.temp }}/boostapp_session.json
           # Optional extra destination. The file is absent when the secret is unset: Strava is skipped.
           STRAVA_SESSION_PATH: ${{ runner.temp }}/strava_session.json
           INPUT_DATE: ${{ inputs.date }}
@@ -180,4 +194,4 @@ jobs:
 
       - name: Remove token files
         if: always()
-        run: rm -f "$RUNNER_TEMP/garmin_tokens.json" "$RUNNER_TEMP/crossfitey_session.json" "$RUNNER_TEMP/strava_session.json"
+        run: rm -f "$RUNNER_TEMP/garmin_tokens.json" "$RUNNER_TEMP/crossfitey_session.json" "$RUNNER_TEMP/boostapp_session.json" "$RUNNER_TEMP/strava_session.json"

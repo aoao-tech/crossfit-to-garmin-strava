@@ -82,6 +82,34 @@ Response `data` includes `token` (JWT, the access token), `refreshToken`, plus t
   React Server Components stream; each day's workout is an embedded `"workout":{...}` JSON object with
   `track`, `title` ("Monday, Nov 23") and `blocks[].instructions`.
 
+## Second box: class booking in a Boostapp app
+
+The box's booking app is a thin shell around the `app.boostapp.co.il` website (no certificate pinning,
+no app attestation), recorded once from an Android emulator. All values below are made up.
+
+- Login: in the app, phone number → SMS code (`POST /loginController.php`, then `POST /ajax.php`).
+  `ajax.php` sets an `HttpOnly` cookie `login_<id>=<value>` that lasts **one year**. That cookie on its own
+  is enough for the call below: no other cookies and no page load are needed.
+- The box code: the `GetUrl=` value in the app's `Home.php?GetUrl=<box code>` address.
+- Classes: `POST /controllerAction/OrderClasses.php`, JSON body:
+
+```json
+{ "getUrl": "<box code>", "action": "getClassesData", "start_date": "2026-01-15",
+  "end_date": "2026-01-15", "sessionRequire": true }
+```
+
+```json
+{ "success": true, "data": { "earliestClassDate": "2026-01-15", "classes": [
+  { "id": 1, "className": "CrossFit", "startDate": "2026-01-15", "startTime": "09:00:00",
+    "endTime": "10:00:00", "isClientRegistered": true, "registrationStatus": 1,
+    "registerationText": "class_booked" } ] } }
+```
+
+- `isClientRegistered: true` means **you** booked that class.
+- **No history:** the reply lists classes from today onward, whatever dates are asked for; finished
+  classes drop off. So a past day can only be "can't tell", and the sync checks this box on the same day.
+- A missing or rejected login answers HTTP 200 with `{"success": false, "message": "..."}`.
+
 ## Strava: the website's own calls
 
 The Strava app requires Google Play Integrity attestation (`401 attestation_required`), so it can't be

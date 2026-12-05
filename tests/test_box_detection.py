@@ -1,9 +1,8 @@
 from datetime import date
 
-from arbox_sync import config
 from arbox_sync.arbox_client import ArboxAuthError, Section, Wod, registration_found
 from arbox_sync.garmin_client import Activity
-from arbox_sync.sync import Outcome, resolve_wod, sync_day
+from arbox_sync.sync import DEFAULT_BOX, Box, Outcome, pick_box, resolve, sync_day
 
 DAY = date(2026, 11, 23)
 ARBOX_WOD = Wod(DAY, "CrossFit WOD", (Section("Metcon", "ARBOX HOME BOX WOD", "AMRAP"),))
@@ -26,57 +25,82 @@ def test_registration_found_handles_empty_and_junk():
     assert not registration_found(["not a dict"])
 
 
-# --- fakes -----------------------------------------------------------------
+# --- the two real boxes, with fake readers ----------------------------------
 
-class FakeArbox:
-    def __init__(self, wod=ARBOX_WOD, registered=True, raises=None):
-        self.wod, self.registered, self.raises = wod, registered, raises
-        self.get_calls, self.reg_calls = [], []
+class Reader:
+    """Stands in for one box's WOD source and booking check."""
+
+    def __init__(self, wod, booked, raises=None):
+        self.wod, self.booked, self.raises = wod, booked, raises
+        self.wod_calls, self.booking_calls = [], []
 
     def get_wod(self, day):
-        self.get_calls.append(day)
+        self.wod_calls.append(day)
         return self.wod
 
-    def is_registered(self, day):
-        self.reg_calls.append(day)
+    def was_booked(self, day):
+        self.booking_calls.append(day)
         if self.raises:
             raise self.raises
-        return self.registered
+        return self.booked
 
 
-class FakeEy:
-    def __init__(self, wod=EY_WOD):
-        self.wod, self.calls = wod, []
-
-    def get_wod(self, day):
-        self.calls.append(day)
-        return self.wod
+def boxes(arbox_booked=True, ey_booked=None, arbox_raises=None):
+    arbox = Reader(ARBOX_WOD, arbox_booked, arbox_raises)
+    ey = Reader(EY_WOD, ey_booked)
+    return (Box("arbox", arbox.get_wod, arbox.was_booked), Box("even_yehuda", ey.get_wod, ey.was_booked)), arbox, ey
 
 
-# --- resolve_wod: which box wins ------------------------------------------
+# --- which box wins -----------------------------------------------------------
 
-def test_no_second_source_uses_arbox():
-    arbox = FakeArbox()
-    assert resolve_wod(DAY, arbox, None) is ARBOX_WOD
-    assert arbox.reg_calls == []  # registration is not even checked
-
-
-def test_booked_at_arbox_uses_arbox_and_skips_ey():
-    arbox, ey = FakeArbox(registered=True), FakeEy()
-    assert resolve_wod(DAY, arbox, ey) is ARBOX_WOD
-    assert ey.calls == []
+def test_a_single_box_is_used_without_a_booking_check():
+    arbox = Reader(ARBOX_WOD, False)
+    only = (Box("arbox", arbox.get_wod, arbox.was_booked),)
+    assert resolve(DAY, only).wod is ARBOX_WOD
+    assert arbox.booking_calls == []
 
 
-def test_not_booked_at_arbox_uses_even_yehuda():
-    arbox, ey = FakeArbox(registered=False), FakeEy()
-    assert resolve_wod(DAY, arbox, ey) is EY_WOD
-    assert arbox.get_calls == []  # Arbox WOD not fetched for an EY day
+def test_booked_at_arbox_only_uses_arbox():
+    all_boxes, _, ey = boxes(arbox_booked=True, ey_booked=False)
+    assert resolve(DAY, all_boxes).wod is ARBOX_WOD
+    assert ey.wod_calls == []
 
 
-def test_registration_check_failure_falls_back_to_arbox():
-    arbox, ey = FakeArbox(raises=ArboxAuthError("boom")), FakeEy()
-    assert resolve_wod(DAY, arbox, ey) is ARBOX_WOD
-    assert ey.calls == []
+def test_booked_at_even_yehuda_only_uses_even_yehuda():
+    all_boxes, arbox, _ = boxes(arbox_booked=False, ey_booked=True)
+    assert resolve(DAY, all_boxes).wod is EY_WOD
+    assert arbox.wod_calls == []
+
+
+def test_arbox_booked_and_even_yehuda_cant_tell_still_uses_arbox():
+    # Older days: Even Yehuda can't tell, but an Arbox booking is still a clear answer.
+    all_boxes, _, _ = boxes(arbox_booked=True, ey_booked=None)
+    assert resolve(DAY, all_boxes).wod is ARBOX_WOD
+
+
+def test_booked_nowhere_goes_to_the_default_placeholder_which_is_empty():
+    assert DEFAULT_BOX is None
+    all_boxes, arbox, ey = boxes(arbox_booked=False, ey_booked=False)
+    assert pick_box(DAY, all_boxes) is None
+    assert arbox.wod_calls == [] and ey.wod_calls == []
+
+
+def test_not_booked_at_arbox_and_even_yehuda_cant_tell_is_no_guess():
+    all_boxes, arbox, ey = boxes(arbox_booked=False, ey_booked=None)
+    assert pick_box(DAY, all_boxes) is None
+    assert arbox.wod_calls == [] and ey.wod_calls == []
+
+
+def test_booked_at_both_boxes_is_no_guess():
+    all_boxes, _, _ = boxes(arbox_booked=True, ey_booked=True)
+    assert pick_box(DAY, all_boxes) is None
+
+
+def test_a_failed_booking_check_counts_as_cant_tell_never_as_not_booked():
+    all_boxes, _, _ = boxes(arbox_raises=ArboxAuthError("boom"), ey_booked=None)
+    assert pick_box(DAY, all_boxes) is None
+    all_boxes, _, _ = boxes(arbox_raises=RuntimeError("boom"), ey_booked=True)
+    assert resolve(DAY, all_boxes).wod is EY_WOD
 
 
 # --- end to end through sync_day ------------------------------------------
@@ -96,16 +120,30 @@ class FakeGarmin:
         self.updates.append((activity_id, name, description))
 
 
-def test_sync_day_writes_even_yehuda_wod_when_not_booked_at_arbox():
+def test_sync_day_writes_even_yehuda_wod_when_booked_there():
     garmin = FakeGarmin({DAY: (_act(),)})
-    arbox, ey = FakeArbox(registered=False), FakeEy()
-    assert sync_day(DAY, garmin, arbox, ey, dry_run=False) == Outcome.UPDATED
+    all_boxes, _, _ = boxes(arbox_booked=False, ey_booked=True)
+    assert sync_day(DAY, garmin, all_boxes, dry_run=False) == Outcome.UPDATED
     assert garmin.updates[0][2].startswith("Metcon\nEVEN YEHUDA WOD")
 
 
 def test_sync_day_writes_arbox_wod_when_booked():
     garmin = FakeGarmin({DAY: (_act(),)})
-    arbox, ey = FakeArbox(registered=True), FakeEy()
-    assert sync_day(DAY, garmin, arbox, ey, dry_run=False) == Outcome.UPDATED
+    all_boxes, _, ey = boxes(arbox_booked=True, ey_booked=False)
+    assert sync_day(DAY, garmin, all_boxes, dry_run=False) == Outcome.UPDATED
     assert "ARBOX HOME BOX WOD" in garmin.updates[0][2]
-    assert ey.calls == []
+    assert ey.wod_calls == []
+
+
+def test_sync_day_writes_nothing_when_no_box_is_clear():
+    garmin = FakeGarmin({DAY: (_act(),)})
+    all_boxes, _, _ = boxes(arbox_booked=False, ey_booked=None)
+    assert sync_day(DAY, garmin, all_boxes, dry_run=False) == Outcome.NO_BOX
+    assert garmin.updates == []
+
+
+def test_no_training_means_no_booking_check():
+    garmin = FakeGarmin({})
+    all_boxes, arbox, ey = boxes()
+    assert sync_day(DAY, garmin, all_boxes, dry_run=False) == Outcome.NO_TRAINING
+    assert arbox.booking_calls == [] and ey.booking_calls == []

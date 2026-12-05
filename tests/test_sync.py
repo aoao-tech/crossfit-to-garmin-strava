@@ -4,6 +4,7 @@ from arbox_sync import config
 from arbox_sync.arbox_client import Section, Wod
 from arbox_sync.garmin_client import Activity
 from arbox_sync.sync import (
+    Box,
     Outcome,
     build_update,
     is_default_name,
@@ -92,39 +93,43 @@ class FakeArbox:
         return self.wod
 
 
+def one_box(arbox):
+    return (Box("arbox", arbox.get_wod, lambda _day: True),)
+
+
 def test_no_training_does_not_call_arbox():
     garmin, arbox = FakeGarmin({DAY: (act(type_key="running", name="Run"),)}), FakeArbox()
-    assert sync_day(DAY, garmin, arbox, dry_run=False) == Outcome.NO_TRAINING
+    assert sync_day(DAY, garmin, one_box(arbox), dry_run=False) == Outcome.NO_TRAINING
     assert arbox.calls == []
 
 
 def test_ambiguous_day_does_not_call_arbox_or_write():
     garmin, arbox = FakeGarmin({DAY: (act(1), act(2))}), FakeArbox()
-    assert sync_day(DAY, garmin, arbox, dry_run=False) == Outcome.AMBIGUOUS
+    assert sync_day(DAY, garmin, one_box(arbox), dry_run=False) == Outcome.AMBIGUOUS
     assert arbox.calls == [] and garmin.updates == []
 
 
 def test_already_synced_does_not_call_arbox():
     garmin, arbox = FakeGarmin({DAY: (act(desc=config.SYNC_MARKER),)}), FakeArbox()
-    assert sync_day(DAY, garmin, arbox, dry_run=False) == Outcome.SKIPPED
+    assert sync_day(DAY, garmin, one_box(arbox), dry_run=False) == Outcome.SKIPPED
     assert arbox.calls == []
 
 
 def test_match_writes_once():
     garmin, arbox = FakeGarmin({DAY: (act(),)}), FakeArbox()
-    assert sync_day(DAY, garmin, arbox, dry_run=False) == Outcome.UPDATED
+    assert sync_day(DAY, garmin, one_box(arbox), dry_run=False) == Outcome.UPDATED
     assert garmin.updates == [(1, "CrossFit WOD", "Metcon\n12 SAMPLE PUSH PRESS\n\n" + config.SYNC_FOOTER)]
 
 
 def test_dry_run_never_writes():
     garmin = FakeGarmin({DAY: (act(),)})
-    assert sync_day(DAY, garmin, FakeArbox(), dry_run=True) == Outcome.WOULD_UPDATE
+    assert sync_day(DAY, garmin, one_box(FakeArbox()), dry_run=True) == Outcome.WOULD_UPDATE
     assert garmin.updates == []
 
 
 def test_training_but_no_wod():
     garmin = FakeGarmin({DAY: (act(),)})
-    assert sync_day(DAY, garmin, FakeArbox(wod=None), dry_run=False) == Outcome.NO_WOD
+    assert sync_day(DAY, garmin, one_box(FakeArbox(wod=None)), dry_run=False) == Outcome.NO_WOD
     assert garmin.updates == []
 
 
@@ -133,7 +138,7 @@ def test_training_but_no_wod():
 def test_run_sync_covers_window_and_counts():
     yesterday = date(2026, 11, 21)
     garmin = FakeGarmin({DAY: (act(),), yesterday: ()})
-    counts = run_sync(DAY, days=2, garmin=garmin, arbox=FakeArbox(), dry_run=False)
+    counts = run_sync(DAY, days=2, garmin=garmin, boxes=one_box(FakeArbox()), dry_run=False)
     assert counts[Outcome.UPDATED] == 1
     assert counts[Outcome.NO_TRAINING] == 1
 

@@ -18,16 +18,17 @@ CrossFit is a registered trademark of CrossFit, LLC; Garmin and Strava are trade
 
 ## How it decides what to do
 
-Garmin decides, Arbox only fills in. For each day:
+Garmin decides whether you trained; your box only fills in the WOD. For each day:
 
 | On Garmin that day | What happens |
 |---|---|
-| No HIIT or cardio activity | Treated as a rest day. Arbox is not contacted. |
-| Exactly one HIIT/cardio activity | That day's WOD is fetched from Arbox and written into it. |
+| No HIIT or cardio activity | Treated as a rest day. No box is contacted, not even for a booking check. |
+| Exactly one HIIT/cardio activity | That day's WOD is fetched from your box and written into it. |
 | Two or more HIIT/cardio activities | Nothing is changed, a warning is printed. |
 | Activity already synced (has the `[wod-sync]` footer) | Skipped. It never edits the same activity twice. |
 | You renamed it or wrote a description yourself | Skipped. Your own edits are never overwritten. |
-| Training recorded but no WOD in Arbox | Nothing is changed. |
+| Training recorded but the box has no WOD that day | Nothing is changed. |
+| Two boxes set up, and it isn't clear which one you were at | Nothing is changed (see [Two boxes](#two-boxes)). |
 
 Only the title and description change. Your workout data (time, heart rate, etc.) is never touched.
 
@@ -39,21 +40,23 @@ which box each session came from.
 
 The catch: a Garmin HIIT activity saves no location, so the tool can't tell the boxes apart from
 the workout data itself. What it *can* check is whether you **booked a class** that day — you book
-in the box's app before every session. So for each day you recorded a HIIT on Garmin, it runs this
-check:
+in the box's app before every session. So for each day you recorded a HIIT on Garmin, it asks
+every box "did you book here?" and each answers yes, no, or "can't tell":
 
-1. **Ask Arbox: did you book a class that day?**
-2. **Yes** → you were at your home box → write the **Arbox** WOD.
-3. **No** → you must have been at the **second box** → write that box's WOD instead.
+| Answers | What happens |
+|---|---|
+| Exactly one box says yes | That box's WOD is written. |
+| Two boxes say yes | Nothing is written, a warning is printed. |
+| No box says yes | Nothing is written (counted as `no_box`). |
 
-(The booking check and the WOD fetch are separate Arbox calls. If only the booking check fails, it
-assumes your home box rather than misrouting to the second box. If Arbox is unreachable altogether,
-there's no WOD to fetch, so nothing is written that day.)
+It never guesses: a booking check that fails counts as "can't tell", never as "no".
 
-So your home box is the default, and the second box is used only on a day you had no Arbox booking.
-It looks up the correct week for each day, so a session synced a day or two later — even one from
-the previous week — still gets the right WOD. If you never set up a second box, none of this
-applies: every day just uses Arbox.
+**The second box's bookings live in a Boostapp app**, which only shows today and later. That's why
+the sync runs **every day**, checking the same day's booking in the evening. For an older day (for
+example, a day a run missed) the second box can only say "can't tell", so a training day with no
+Arbox booking gets nothing written; you can add that WOD yourself.
+
+If you only set up Arbox, none of this applies: every training day just uses Arbox.
 
 ## Strava (optional)
 
@@ -97,8 +100,8 @@ you missed (within the lookback).
 - Python 3.12 or newer
 - A Garmin Connect account
 - An Arbox member account with a password (the app's "Log in with password" option)
-- Optional: a second box on the "Box WOD" platform, if you sometimes train somewhere
-  else (see [Two boxes](#two-boxes) above)
+- Optional: a second box with its WOD on the "Box WOD" platform and its bookings in a Boostapp
+  app, if you sometimes train somewhere else (see [Two boxes](#two-boxes) above)
 - Optional: a Strava account connected to Garmin (see [Strava](#strava-optional) above)
 
 ## One-time setup
@@ -117,8 +120,15 @@ Log in to both services once. You type your passwords, and only login tokens are
 python -m arbox_sync garmin login       # asks for email, password, and an MFA code if your account has one
 python -m arbox_sync arbox login        # asks for email and password
 python -m arbox_sync crossfitey login   # optional: only if you use a second box
+python -m arbox_sync boostapp login     # optional: the second box's bookings (see below)
 python -m arbox_sync strava login       # optional: only for Strava; paste your browser's cookie (see Strava)
 ```
+
+**The second box's booking login, about once a year.** Its app logs in with an SMS code, so there
+is no password to type here. Log in to the app once, then read two values from its traffic (as
+described in [`api/API_NOTES.md`](api/API_NOTES.md)): the `login_...` cookie and the box code. Run
+`python -m arbox_sync boostapp login` and paste them; it checks them and saves them. The login lasts
+about a year; when it runs out, a run fails with a message telling you to do this again.
 
 ## Running it
 
@@ -153,18 +163,19 @@ python -m arbox_sync arbox wod --date 2026-11-22          # show a day's WOD as 
 python -m arbox_sync garmin activities --date 2026-11-22  # list your Garmin activities that day
 python -m arbox_sync garmin check                         # quick read-only Garmin login check
 python -m arbox_sync strava activities --date 2026-11-22  # list your Strava activities that day
+python -m arbox_sync boostapp booked                      # did you book at the second box today?
 ```
 
 ## Running on a schedule
 
-The `sync` workflow runs in GitHub Actions **every 2 days at 22:17** Israel time, processing the last 5 days each
-time, so your computer can stay off. You can also start it by hand from the Actions tab, with an optional date,
+The `sync` workflow runs in GitHub Actions **every day at 22:17** Israel time, processing the last 5 days each
+time, so your computer can stay off. Daily, because the second box's bookings can only be checked on the same day. You can also start it by hand from the Actions tab, with an optional date,
 number of days, and a "dry run" switch.
 
 **Why an outside alarm clock.** GitHub's built-in scheduler is "best effort": on small repos it often runs hours late
 or skips runs entirely. So the run is started by [cron-job.org](https://cron-job.org) (free), which calls GitHub's
-"run this workflow" API on time. The workflow's own `schedule:` stays as a backup 1.5 hours later. The sync never
-writes an activity twice, so a doubled run is harmless, and the 5-day window catches up any missed day.
+"run this workflow" API on time. The workflow's own `schedule:` stays as a backup half an hour later. The sync never
+writes an activity twice, so a doubled run is harmless, and the 5-day window catches up missed Arbox days.
 
 To set it up for your own copy:
 
@@ -172,7 +183,7 @@ To set it up for your own copy:
    else). This token can only start workflow runs: it can't read your code or your secrets.
 2. On cron-job.org, create a cronjob:
    - **URL:** `https://api.github.com/repos/<you>/<repo>/actions/workflows/sync.yml/dispatches`
-   - **Schedule:** custom, e.g. crontab `17 22 */2 * *`, time zone `Asia/Jerusalem`
+   - **Schedule:** custom, e.g. crontab `17 22 * * *`, time zone `Asia/Jerusalem`
    - **Advanced → Request method:** `POST`, **Request body:** `{"ref":"main"}`
    - **Headers:** `Accept: application/vnd.github+json`, `X-GitHub-Api-Version: 2022-11-28`,
      `Authorization: Bearer <your token>`
@@ -186,6 +197,7 @@ The workflow needs these secrets:
 | `GARMIN_TOKENS` | the Garmin login tokens created by `garmin login` |
 | `ARBOX_TOKEN` | the Arbox login token created by `arbox login` |
 | `CROSSFITEY_SESSION` | optional: the second box's session created by `crossfitey login`, only if you use one |
+| `BOOSTAPP_SESSION` | optional: the second box's booking login saved by `boostapp login` (renew yearly) |
 | `STRAVA_SESSION` | optional: the Strava "Remember me" login saved by `strava login`, only for Strava (renew monthly) |
 | `SECRETS_PAT` | a fine-grained GitHub token, limited to this repository with Secrets read/write, so the workflow can save logins that get refreshed |
 

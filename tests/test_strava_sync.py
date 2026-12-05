@@ -4,7 +4,7 @@ from arbox_sync import config
 from arbox_sync.arbox_client import Section, Wod
 from arbox_sync.garmin_client import Activity
 from arbox_sync.strava_client import StravaActivity, StravaAuthError
-from arbox_sync.sync import Outcome, StravaOutcome, WodResolver, run_sync, sync_strava_day
+from arbox_sync.sync import Box, Outcome, StravaOutcome, WodResolver, run_sync, sync_strava_day
 
 DAY = date(2026, 11, 25)
 WOD = Wod(DAY, "CrossFit WOD", (Section("Metcon", "BOX WOD TEXT", "AMRAP"),))
@@ -52,8 +52,12 @@ class FakeGarmin:
         self.updates.append((activity_id, name, description))
 
 
+def one_box(arbox):
+    return (Box("arbox", arbox.get_wod, lambda _day: True),)
+
+
 def resolver(wod=WOD):
-    return WodResolver(FakeArbox(wod), None)
+    return WodResolver(one_box(FakeArbox(wod)))
 
 
 # --- one day on Strava ------------------------------------------------------
@@ -107,7 +111,7 @@ def test_strava_no_wod():
 
 def test_run_sync_writes_both_and_resolves_the_wod_once():
     garmin, strava, arbox = FakeGarmin({DAY: (garmin_act(),)}), FakeStrava([strava_act()]), FakeArbox()
-    counts = run_sync(DAY, days=1, garmin=garmin, arbox=arbox, strava=strava, dry_run=False)
+    counts = run_sync(DAY, days=1, garmin=garmin, boxes=one_box(arbox), strava=strava, dry_run=False)
     assert counts[Outcome.UPDATED] == 1 and counts[StravaOutcome.UPDATED] == 1
     assert arbox.calls == 1
 
@@ -115,7 +119,7 @@ def test_run_sync_writes_both_and_resolves_the_wod_once():
 def test_strava_login_failure_does_not_stop_garmin():
     garmin = FakeGarmin({DAY: (garmin_act(),)})
     strava = FakeStrava(raises=StravaAuthError("expired"))
-    counts = run_sync(DAY, days=2, garmin=garmin, arbox=FakeArbox(), strava=strava, dry_run=False)
+    counts = run_sync(DAY, days=2, garmin=garmin, boxes=one_box(FakeArbox()), strava=strava, dry_run=False)
     assert counts[Outcome.UPDATED] == 1
     assert counts[StravaOutcome.AUTH_FAILED] == 1
 
@@ -123,7 +127,7 @@ def test_strava_login_failure_does_not_stop_garmin():
 def test_strava_network_error_is_counted_and_garmin_continues():
     garmin = FakeGarmin({DAY: (garmin_act(),)})
     strava = FakeStrava(raises=RuntimeError("boom"))
-    counts = run_sync(DAY, days=1, garmin=garmin, arbox=FakeArbox(), strava=strava, dry_run=False)
+    counts = run_sync(DAY, days=1, garmin=garmin, boxes=one_box(FakeArbox()), strava=strava, dry_run=False)
     assert counts[Outcome.UPDATED] == 1 and counts[StravaOutcome.ERROR] == 1
 
 

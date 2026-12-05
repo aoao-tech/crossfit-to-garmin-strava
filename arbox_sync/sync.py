@@ -1,7 +1,9 @@
-"""Sync logic: Garmin decides whether there was training, Arbox only fills in the WOD.
+"""Sync logic: Garmin decides whether there was training, your bookings decide the box.
 
 Rules (pure functions, tested without network):
-- No HIIT/cardio activity on a day means no training: Arbox is not contacted.
+- No HIIT/cardio activity on a day means no training: no box is contacted.
+- With more than one box, the box you booked decides whose WOD is written. If that isn't
+  clear (no booking found, a check failed, booked twice), nothing is written: never a guess.
 - More than one training activity on a day: change nothing, report AMBIGUOUS.
 - An activity already carrying the sync marker, or one the user renamed or described by hand,
   is never touched (idempotent, never overwrites manual edits).
@@ -17,10 +19,10 @@ from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from enum import Enum
-from typing import Any
+from typing import Any, Callable, Sequence
 
 from arbox_sync import config
-from arbox_sync.arbox_client import ArboxAuthError, Wod
+from arbox_sync.arbox_client import Wod
 from arbox_sync.garmin_client import Activity
 from arbox_sync.strava_client import StravaAuthError, find_match
 
@@ -32,6 +34,7 @@ class Outcome(str, Enum):
     AMBIGUOUS = "ambiguous"
     MATCH = "match"
     SKIPPED = "skipped"
+    NO_BOX = "no_box"  # training, but which box isn't clear (or the empty default box): nothing written
     NO_WOD = "no_wod"
     WOULD_UPDATE = "would_update"
     UPDATED = "updated"
@@ -88,43 +91,81 @@ def build_update(activity: Activity, wod: Wod) -> Update | None:
     return Update(activity.activity_id, wod.title, description)
 
 
-def resolve_wod(day: date, arbox: Any, crossfitey: Any) -> Wod | None:
-    """Pick the right box's WOD for a training day.
+@dataclass(frozen=True)
+class Box:
+    """One CrossFit box: where its WOD comes from, and whether you booked a class there.
 
-    Arbox-first: if there is no second source, use Arbox (unchanged behaviour).
-    Otherwise check whether you booked a class at Arbox that day. Booked means
-    Arbox (the common case); not booked means the rare Even Yehuda case, so the
-    CrossFitEY source is consulted only then. If the registration check itself
-    fails, we assume Arbox (the home box).
+    `was_booked` answers True, False, or None for "can't tell". Adding a box = one more of these.
     """
-    if crossfitey is None:
-        return arbox.get_wod(day)
+
+    name: str
+    get_wod: Callable[[date], Wod | None]
+    was_booked: Callable[[date], bool | None]
+
+
+# Used when no box says "booked". A placeholder for a future box that publishes WODs but has
+# no booking schedule. Empty for now, so such days get nothing written.
+DEFAULT_BOX: Box | None = None
+
+
+def _booked(box: Box, day: date) -> bool | None:
+    """A failed check counts as "can't tell", never as "not booked"."""
     try:
-        registered = arbox.is_registered(day)
-    except (ArboxAuthError, RuntimeError) as exc:
-        logger.debug("%s: registration check failed (%s); assuming Arbox", day, type(exc).__name__)
-        registered = True
-    if registered:
-        logger.debug("%s: booked at Arbox -> Arbox WOD", day)
-        return arbox.get_wod(day)
-    logger.debug("%s: not booked at Arbox -> trying Even Yehuda WOD", day)
-    return crossfitey.get_wod(day)
+        return box.was_booked(day)
+    except Exception as exc:  # any failure, incl. auth: never guess from it
+        logger.debug("%s: %s booking check failed (%s)", day, box.name, type(exc).__name__)
+        return None
+
+
+def pick_box(day: date, boxes: Sequence[Box]) -> Box | None:
+    """The box you trained at, or None when it isn't clear (nothing is written then).
+
+    One box set up: it is used, no booking check. Otherwise: exactly one box says "booked"
+    -> that box; two or more -> unclear; none, with some "can't tell" -> unclear; none at
+    all -> the default box.
+    """
+    if len(boxes) == 1:
+        return boxes[0]
+    answers = [(box, _booked(box, day)) for box in boxes]
+    booked = [box for box, answer in answers if answer is True]
+    if len(booked) == 1:
+        logger.debug("%s: booked at %s", day, booked[0].name)
+        return booked[0]
+    if booked:
+        logger.warning("A training day was booked at more than one box; left it unchanged.")
+        return None
+    if any(answer is None for _, answer in answers):
+        logger.debug("%s: no booking found and some box can't tell; writing nothing", day)
+        return None
+    logger.debug("%s: booked nowhere -> default box (%s)", day, DEFAULT_BOX.name if DEFAULT_BOX else "none set")
+    return DEFAULT_BOX
+
+
+@dataclass(frozen=True)
+class Resolved:
+    box: Box | None
+    wod: Wod | None
+
+
+def resolve(day: date, boxes: Sequence[Box]) -> Resolved:
+    box = pick_box(day, boxes)
+    return Resolved(box, box.get_wod(day) if box else None)
 
 
 class WodResolver:
-    """Resolves each day's WOD at most once per run, shared by all destinations."""
+    """Resolves each day's box and WOD at most once per run, shared by all destinations."""
 
-    def __init__(self, arbox: Any, crossfitey: Any) -> None:
-        self._arbox, self._crossfitey = arbox, crossfitey
-        self._cache: dict[date, Wod | None] = {}
+    def __init__(self, boxes: Sequence[Box]) -> None:
+        self._boxes = tuple(boxes)
+        self._cache: dict[date, Resolved] = {}
 
-    def get(self, day: date) -> Wod | None:
+    def get(self, day: date) -> Resolved:
         if day not in self._cache:
-            self._cache[day] = resolve_wod(day, self._arbox, self._crossfitey)
+            self._cache[day] = resolve(day, self._boxes)
         return self._cache[day]
 
 
-def sync_day(day: date, garmin: Any, arbox: Any, crossfitey: Any = None, *, dry_run: bool,
+def sync_day(day: date, garmin: Any, boxes: Sequence[Box], *, dry_run: bool,
              activities: tuple[Activity, ...] | None = None, wods: WodResolver | None = None) -> Outcome:
     if activities is None:
         activities = tuple(garmin.list_activities(day))
@@ -135,7 +176,10 @@ def sync_day(day: date, garmin: Any, arbox: Any, crossfitey: Any = None, *, dry_
     if has_sync_marker(activity.description) or not is_untouched(activity):
         logger.debug("%s: activity already synced or edited by hand", day)
         return Outcome.SKIPPED
-    wod = wods.get(day) if wods is not None else resolve_wod(day, arbox, crossfitey)
+    resolved = wods.get(day) if wods is not None else resolve(day, boxes)
+    if resolved.box is None:
+        return Outcome.NO_BOX
+    wod = resolved.wod
     if wod is None:
         logger.debug("%s: training found but no WOD available for that day", day)
         return Outcome.NO_WOD
@@ -163,7 +207,7 @@ def sync_strava_day(day: date, activities: tuple[Activity, ...], strava: Any, wo
     if has_sync_marker(match.description) or not is_untouched_text(match.name, match.description):
         logger.debug("%s: Strava activity already synced or edited by hand", day)
         return StravaOutcome.SKIPPED
-    wod = wods.get(day)
+    wod = wods.get(day).wod
     if wod is None:
         return StravaOutcome.NO_WOD
     if dry_run:
@@ -186,15 +230,15 @@ def _strava_step(day: date, activities: tuple[Activity, ...], strava: Any, wods:
         return StravaOutcome.ERROR
 
 
-def run_sync(end_day: date, *, days: int, garmin: Any, arbox: Any, crossfitey: Any = None,
-             strava: Any = None, dry_run: bool) -> Counter:
+def run_sync(end_day: date, *, days: int, garmin: Any, boxes: Sequence[Box], strava: Any = None,
+             dry_run: bool) -> Counter:
     """Process `days` days ending at `end_day` (inclusive), oldest first."""
     counts: Counter = Counter()
-    wods = WodResolver(arbox, crossfitey)
+    wods = WodResolver(boxes)
     for offset in range(days - 1, -1, -1):
         day = end_day - timedelta(days=offset)
         activities = tuple(garmin.list_activities(day))
-        outcome = sync_day(day, garmin, arbox, crossfitey, dry_run=dry_run, activities=activities, wods=wods)
+        outcome = sync_day(day, garmin, boxes, dry_run=dry_run, activities=activities, wods=wods)
         counts[outcome] += 1
         if outcome == Outcome.AMBIGUOUS:
             logger.warning("A day had more than one HIIT/cardio activity; left it unchanged.")

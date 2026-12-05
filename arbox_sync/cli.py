@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import click
 
+from arbox_sync import boostapp_client as boostapp_mod
 from arbox_sync import config
 from arbox_sync import strava_client as strava_mod
 from arbox_sync.arbox_client import ArboxAuthError, ArboxClient, load_token, save_token
@@ -20,7 +21,7 @@ from arbox_sync.crossfitey_client import (
 )
 from arbox_sync.crossfitey_client import login as crossfitey_do_login
 from arbox_sync.garmin_client import GarminAuthError, GarminClient, interactive_login
-from arbox_sync.sync import Outcome, StravaOutcome, run_sync
+from arbox_sync.sync import Box, Outcome, StravaOutcome, run_sync
 
 EXIT_AUTH = 2
 EXIT_RENEW = 3  # everything worked, but a login needs renewing soon (so GitHub emails you)
@@ -72,6 +73,27 @@ def _crossfitey() -> CrossFitEyClient | None:
         return None
 
 
+def _boostapp() -> boostapp_mod.BoostappClient | None:
+    """The Boostapp booking check (Even Yehuda) if a login is configured, else None."""
+    try:
+        return boostapp_mod.BoostappClient(boostapp_mod.load_session())
+    except boostapp_mod.BoostappAuthError:
+        return None
+
+
+def _no_booking_check(_day: date) -> None:
+    return None  # "can't tell"
+
+
+def _boxes(arbox_client, crossfitey_client, boostapp_client) -> tuple[Box, ...]:
+    """The boxes you train at. To add a box: its WOD reader + booking check, one entry here."""
+    boxes = [Box("arbox", arbox_client.get_wod, arbox_client.is_registered)]
+    if crossfitey_client is not None:
+        booked = boostapp_client.was_booked if boostapp_client is not None else _no_booking_check
+        boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked))
+    return tuple(boxes)
+
+
 def _strava() -> strava_mod.StravaClient | None:
     """Strava as an extra destination if a session is configured, else None (Garmin only)."""
     try:
@@ -106,10 +128,11 @@ def _strava_followup(client: strava_mod.StravaClient | None, counts) -> int:
 def sync(day: date, days: int, apply: bool) -> None:
     """Write each day's WOD into that day's Garmin (and Strava) HIIT/cardio activity."""
     garmin_client, arbox_client = _garmin(), _arbox()
-    crossfitey_client, strava_client = _crossfitey(), _strava()
+    crossfitey_client, boostapp_client, strava_client = _crossfitey(), _boostapp(), _strava()
+    boxes = _boxes(arbox_client, crossfitey_client, boostapp_client)
     try:
-        counts = run_sync(day, days=days, garmin=garmin_client, arbox=arbox_client,
-                          crossfitey=crossfitey_client, strava=strava_client, dry_run=not apply)
+        counts = run_sync(day, days=days, garmin=garmin_client, boxes=boxes, strava=strava_client,
+                          dry_run=not apply)
     except (ArboxAuthError, GarminAuthError) as exc:
         click.echo(f"ERROR: {exc}", err=True)
         sys.exit(EXIT_AUTH)
@@ -120,7 +143,12 @@ def sync(day: date, days: int, apply: bool) -> None:
     click.echo(f"{'' if apply else 'DRY RUN (use --apply to write): '}{days} days: {summary}")
     if counts[Outcome.AMBIGUOUS]:
         click.echo("WARNING: some days had more than one HIIT/cardio activity and were left unchanged.", err=True)
+    if counts[Outcome.NO_BOX]:
+        click.echo("NOTE: on some training days it wasn't clear which box you were at; nothing was written there.")
     code = _strava_followup(strava_client, counts)
+    if boostapp_client is not None and boostapp_client.auth_failed:
+        click.echo(f"ERROR: the Boostapp login was rejected. {boostapp_mod.RELOGIN_HINT}", err=True)
+        code = code or EXIT_AUTH
     if code:
         sys.exit(code)
 
@@ -192,6 +220,49 @@ def crossfitey_wod(day: date) -> None:
         sys.exit(EXIT_AUTH)
     payload = {"date": day.isoformat(), "title": result.title, "text": result.text} if result else {}
     click.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+
+
+@main.group()
+def boostapp() -> None:
+    """Boostapp booking check (the box whose bookings are in a Boostapp app)."""
+
+
+@boostapp.command(name="login")
+def boostapp_login() -> None:
+    """Setup, about once a year: save the app's login cookie and the box code.
+
+    Log in to the box's app (SMS code), then read its `login_...` cookie and the box code
+    (`GetUrl=` in the app's Home.php address) from the app's traffic. Only that cookie is kept.
+    """
+    raw = click.prompt("Boostapp login cookie or Cookie header (hidden)", hide_input=True)
+    cookie = boostapp_mod.login_cookie(raw)
+    if cookie is None:
+        click.echo("ERROR: no `login_...` cookie in that text. Log in to the app again and copy it.", err=True)
+        sys.exit(EXIT_AUTH)
+    session = {"cookie": cookie, "box": click.prompt("Box code (the GetUrl= value)").strip()}
+    try:
+        boostapp_mod.BoostappClient(session).classes(_today())
+    except (boostapp_mod.BoostappAuthError, RuntimeError) as exc:
+        click.echo(f"ERROR: {exc}", err=True)
+        sys.exit(EXIT_AUTH)
+    path = boostapp_mod.save_session(session)
+    click.echo(f"Logged in. Saved to {path}. Put its contents in the BOOSTAPP_SESSION secret.")
+
+
+@boostapp.command(name="booked")
+@click.option("--date", "day", callback=_parse_date, help="YYYY-MM-DD, default today (Asia/Jerusalem).")
+def boostapp_booked(day: date) -> None:
+    """Did you book a class that day? Prints true, false, or null (can't tell: past days)."""
+    client = _boostapp()
+    if client is None:
+        click.echo("ERROR: no Boostapp login. Run `boostapp login` first.", err=True)
+        sys.exit(EXIT_AUTH)
+    try:
+        answer = client.was_booked(day)
+    except (boostapp_mod.BoostappAuthError, RuntimeError) as exc:
+        click.echo(f"ERROR: {exc}", err=True)
+        sys.exit(EXIT_AUTH)
+    click.echo(json.dumps({"date": day.isoformat(), "booked": answer}))
 
 
 @main.group()

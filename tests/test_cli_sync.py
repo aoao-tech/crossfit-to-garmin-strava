@@ -8,7 +8,7 @@ from arbox_sync.sync import Outcome
 
 
 def _patch(monkeypatch, seen, error=None):
-    def fake_run(end_day, *, days, garmin, arbox, crossfitey, strava, dry_run):
+    def fake_run(end_day, *, days, garmin, boxes, strava, dry_run):
         if error:
             raise error
         seen.update(end_day=end_day, days=days, dry_run=dry_run)
@@ -19,6 +19,8 @@ def _patch(monkeypatch, seen, error=None):
     monkeypatch.setattr(cli, "_garmin", lambda: object())
     monkeypatch.setattr(cli, "_arbox", lambda: object())
     monkeypatch.setattr(cli, "_crossfitey", lambda: None)
+    monkeypatch.setattr(cli, "_boostapp", lambda: None)
+    monkeypatch.setattr(cli, "_boxes", lambda *_clients: ())
     monkeypatch.setattr(cli, "_strava", lambda: None)
 
 

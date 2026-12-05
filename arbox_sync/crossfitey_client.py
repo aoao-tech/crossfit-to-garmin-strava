@@ -1,7 +1,7 @@
 """CrossFit Even Yehuda ("Box WOD") client: NextAuth session login and the WOD for a date.
 
-This is the second WOD source. The sync consults it only when you were *not*
-registered at Arbox that day (the rare case). The site serves the current week
+This is the second WOD source. The sync uses it only on a day you booked a class at
+that box (see boostapp_client.py). The site serves the current week
 only, so `get_wod` returns a WOD for dates in the current week and None otherwise.
 
 Passwords are never stored; only the NextAuth session cookie is kept (it lasts

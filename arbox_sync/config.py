@@ -19,10 +19,16 @@ ARBOX_BOXES_ID = int(os.getenv("ARBOX_BOXES_ID", "23"))
 ARBOX_LOCATIONS_BOX_ID = int(os.getenv("ARBOX_LOCATIONS_BOX_ID", "6"))
 
 # Second WOD source: CrossFit Even Yehuda ("Box WOD" site, NextAuth session login).
-# Only consulted when you were NOT registered at Arbox that day (the rare case).
+# Used only on a day you booked a class there (checked with the Boostapp booking app).
 CROSSFITEY_BASE = os.getenv("CROSSFITEY_BASE", "https://crossfitey.fit")
 CROSSFITEY_TRACK = os.getenv("CROSSFITEY_TRACK", "CROSSFIT")
 CROSSFITEY_SESSION_FILENAME = "crossfitey_session.json"
+
+# Booking check for a box that takes bookings in a Boostapp app (Even Yehuda). The app has no
+# history: it only answers for today onward, which is why the sync runs daily.
+BOOSTAPP_BASE = os.getenv("BOOSTAPP_BASE", "https://app.boostapp.co.il")
+BOOSTAPP_COOKIE_DOMAIN = "app.boostapp.co.il"
+BOOSTAPP_SESSION_FILENAME = "boostapp_session.json"
 
 # Optional extra destination: Strava, through the same calls the strava.com website makes
 # (the mobile API requires app attestation). Login is a browser session cookie.
@@ -46,7 +52,8 @@ SYNC_MARKER = "[wod-sync]"
 LEGACY_SYNC_MARKERS = ("[arbox-sync]",)
 PROJECT_URL = os.getenv("SYNC_PROJECT_URL", "https://github.com/aoao-tech/crossfit-to-garmin-strava")
 SYNC_FOOTER = f"{SYNC_MARKER} Synced automatically\nFor more info: {PROJECT_URL}"
-# Runs are every 2 days; 5 days back still covers every day if GitHub drops one scheduled run.
+# Runs are daily; 5 days back catches up days a run missed (Arbox days; a missed Even Yehuda
+# day can't be checked any more, so it gets nothing written).
 DEFAULT_LOOKBACK_DAYS = int(os.getenv("SYNC_LOOKBACK_DAYS", "5"))
 
 
@@ -80,3 +87,11 @@ def crossfitey_session_path() -> Path:
     if override:
         return Path(override).expanduser()
     return Path.home() / ".garmin-to-arbox" / CROSSFITEY_SESSION_FILENAME
+
+
+def boostapp_session_path() -> Path:
+    """Where the Boostapp login cookie and box code are cached. CI uses BOOSTAPP_SESSION_PATH."""
+    override = os.getenv("BOOSTAPP_SESSION_PATH")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".garmin-to-arbox" / BOOSTAPP_SESSION_FILENAME

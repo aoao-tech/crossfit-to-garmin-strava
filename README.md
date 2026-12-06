@@ -56,6 +56,9 @@ the sync runs **every day**, checking the same day's booking in the evening. For
 example, a day a run missed) the second box can only say "can't tell", so a training day with no
 Arbox booking gets nothing written. You can add that WOD yourself.
 
+The second box needs both of its logins: `crossfitey login` for its WOD and `boostapp login` for its
+bookings. Without the booking login it can never say "yes", so its WOD is never used.
+
 If you only set up Arbox, none of this applies: every training day just uses Arbox.
 
 ## Strava (optional)
@@ -114,7 +117,7 @@ python -m venv .venv
 pip install -e ".[dev]"
 ```
 
-Log in to both services once. You type your passwords, and only login tokens are kept, never the passwords:
+Log in to each service you use, once. You type your passwords, and only login tokens are kept, never the passwords:
 
 ```bash
 python -m arbox_sync garmin login       # asks for email, password, and an MFA code if your account has one
@@ -127,7 +130,7 @@ python -m arbox_sync strava login       # optional: only for Strava; paste your 
 **The second box's booking login, about once a year.** Its app logs in with an SMS code, so there
 is no password to type here. Log in to the app once, then read two values from its traffic (as
 described in [`api/API_NOTES.md`](api/API_NOTES.md)): the `login_...` cookie and the box code. Run
-`python -m arbox_sync boostapp login` and paste them; it checks them and saves them. The login lasts
+`python -m arbox_sync boostapp login` and paste them. It checks them and saves them. The login lasts
 about a year. When it runs out, a run fails with a message telling you to do this again.
 
 ## Running it
@@ -235,6 +238,8 @@ Arbox has no public member API. The app's own requests were recorded once from a
 personal data, and documented in [`api/API_NOTES.md`](api/API_NOTES.md) and [`api/arbox-openapi.yaml`](api/arbox-openapi.yaml)
 (generated with [mitmproxy2swagger](https://github.com/alufers/mitmproxy2swagger)).
 The Garmin part uses [python-garminconnect](https://github.com/cyberjunky/python-garminconnect).
+The second box's booking check uses one call of its Boostapp app, recorded the same way and listed in
+[`api/API_NOTES.md`](api/API_NOTES.md).
 The Strava part uses three calls of the strava.com website (activity list, the page holding the security token, and
 saving an activity), recorded once from a browser and also listed in [`api/API_NOTES.md`](api/API_NOTES.md).
 

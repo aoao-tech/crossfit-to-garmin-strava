@@ -5,7 +5,7 @@ Automatically puts your CrossFit box's workout of the day (WOD) into your **Garm
 You record your class on your Garmin watch as a HIIT activity. Later, this tool finds that activity and sets:
 
 - **Title:** `CrossFit WOD`
-- **Description:** the full workout from Arbox, every section (warm-up, strength, metcon...), as your box published it,
+- **Description:** the full workout from your box, every section (warm-up, strength, metcon...), as your box published it,
   followed by a short footer:
 
   ```
@@ -18,17 +18,17 @@ CrossFit is a registered trademark of CrossFit, LLC; Garmin and Strava are trade
 
 ## How it decides what to do
 
-Garmin decides whether you trained; your box only fills in the WOD. For each day:
+Garmin decides whether you trained. Your booking decides which box. That box fills in the WOD. For each day:
 
 | On Garmin that day | What happens |
 |---|---|
 | No HIIT or cardio activity | Treated as a rest day. No box is contacted, not even for a booking check. |
-| Exactly one HIIT/cardio activity | That day's WOD is fetched from your box and written into it. |
+| Exactly one HIIT/cardio activity | It checks where you booked a class that day, then writes that box's WOD into it. |
 | Two or more HIIT/cardio activities | Nothing is changed, a warning is printed. |
 | Activity already synced (has the `[wod-sync]` footer) | Skipped. It never edits the same activity twice. |
 | You renamed it or wrote a description yourself | Skipped. Your own edits are never overwritten. |
 | Training recorded but the box has no WOD that day | Nothing is changed. |
-| Two boxes set up, and it isn't clear which one you were at | Nothing is changed (see [Two boxes](#two-boxes)). |
+| No clear booking (booked nowhere, at two boxes, or the check failed) | Nothing is changed (see [Two boxes](#two-boxes)). |
 
 Only the title and description change. Your workout data (time, heart rate, etc.) is never touched.
 
@@ -54,7 +54,7 @@ It never guesses: a booking check that fails counts as "can't tell", never as "n
 **The second box's bookings live in a Boostapp app**, which only shows today and later. That's why
 the sync runs **every day**, checking the same day's booking in the evening. For an older day (for
 example, a day a run missed) the second box can only say "can't tell", so a training day with no
-Arbox booking gets nothing written; you can add that WOD yourself.
+Arbox booking gets nothing written. You can add that WOD yourself.
 
 If you only set up Arbox, none of this applies: every training day just uses Arbox.
 
@@ -128,7 +128,7 @@ python -m arbox_sync strava login       # optional: only for Strava; paste your 
 is no password to type here. Log in to the app once, then read two values from its traffic (as
 described in [`api/API_NOTES.md`](api/API_NOTES.md)): the `login_...` cookie and the box code. Run
 `python -m arbox_sync boostapp login` and paste them; it checks them and saves them. The login lasts
-about a year; when it runs out, a run fails with a message telling you to do this again.
+about a year. When it runs out, a run fails with a message telling you to do this again.
 
 ## Running it
 

@@ -232,16 +232,21 @@ Optional environment variables:
 | `CROSSFITEY_TRACK` | `CROSSFIT` | which track to read from the second box |
 | `STRAVA_RENEW_WARN_DAYS` | `3` | how many days before the Strava login expires a run fails to warn you |
 
-## How the Arbox part was built
+## How it was built
 
-Arbox has no public member API. The app's own requests were recorded once from an Android emulator, cleaned of all
-personal data, and documented in [`api/API_NOTES.md`](api/API_NOTES.md) and [`api/arbox-openapi.yaml`](api/arbox-openapi.yaml)
-(generated with [mitmproxy2swagger](https://github.com/alufers/mitmproxy2swagger)).
-The Garmin part uses [python-garminconnect](https://github.com/cyberjunky/python-garminconnect).
-The second box's booking check uses one call of its Boostapp app, recorded the same way and listed in
-[`api/API_NOTES.md`](api/API_NOTES.md).
-The Strava part uses three calls of the strava.com website (activity list, the page holding the security token, and
-saving an activity), recorded once from a browser and also listed in [`api/API_NOTES.md`](api/API_NOTES.md).
+None of the boxes or apps used here has a public API for members, so each part was built from the
+calls the official app or website already makes, recorded once and cleaned of all personal data:
+
+- **Arbox:** the app's requests, recorded from an Android emulator. Documented in
+  [`api/API_NOTES.md`](api/API_NOTES.md) and [`api/arbox-openapi.yaml`](api/arbox-openapi.yaml)
+  (generated with [mitmproxy2swagger](https://github.com/alufers/mitmproxy2swagger)).
+- **Second box, WOD:** the "Box WOD" website's own calls (login and the week's workouts).
+- **Second box, bookings:** one call of its Boostapp app, recorded from an Android emulator.
+- **Strava:** three calls of the strava.com website (activity list, the page holding the security
+  token, and saving an activity), recorded from a browser.
+- **Garmin:** [python-garminconnect](https://github.com/cyberjunky/python-garminconnect).
+
+Every recorded call is listed in [`api/API_NOTES.md`](api/API_NOTES.md), with made-up example data.
 
 ## Development
 

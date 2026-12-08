@@ -46,12 +46,12 @@ TRAINING_TYPE_KEYS = frozenset(
 )
 # Endings of the names Garmin gives new activities of those types ("HIIT", "<City> HIIT", "Cardio"...).
 DEFAULT_NAME_SUFFIXES = ("hiit", "cardio")
-# Every synced description ends with this footer. The marker in it is how the sync knows an
-# activity is done (never write twice); older activities carry the legacy marker instead.
-SYNC_MARKER = "[wod-sync]"
-LEGACY_SYNC_MARKERS = ("[arbox-sync]",)
+# Every synced description ends with this footer. It is also how the sync knows an activity is
+# done (never write twice). Older activities carry an older marker instead, still recognized.
 PROJECT_URL = os.getenv("SYNC_PROJECT_URL", "https://github.com/aoao-tech/crossfit-to-garmin-strava")
-SYNC_FOOTER = f"{SYNC_MARKER} Synced automatically\nFor more info: {PROJECT_URL}"
+SYNC_FOOTER = f"For more info: {PROJECT_URL}"
+SYNC_MARKER = SYNC_FOOTER
+LEGACY_SYNC_MARKERS = ("[wod-sync]", "[arbox-sync]")
 # Runs are daily; 5 days back catches up days a run missed (Arbox days; a missed Even Yehuda
 # day can't be checked any more, so it gets nothing written).
 DEFAULT_LOOKBACK_DAYS = int(os.getenv("SYNC_LOOKBACK_DAYS", "5"))

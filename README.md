@@ -6,10 +6,9 @@ You record your class on your Garmin watch as a HIIT activity. Later, this tool 
 
 - **Title:** `CrossFit WOD`
 - **Description:** the full workout from your box, every section (warm-up, strength, metcon...), as your box published it,
-  followed by a short footer:
+  followed by a one-line footer:
 
   ```
-  [wod-sync] Synced automatically
   For more info: https://github.com/aoao-tech/crossfit-to-garmin-strava
   ```
 
@@ -25,7 +24,7 @@ Garmin decides whether you trained. Your booking decides which box. That box fil
 | No HIIT or cardio activity | Treated as a rest day. No box is contacted, not even for a booking check. |
 | Exactly one HIIT/cardio activity | It checks where you booked a class that day, then writes that box's WOD into it. |
 | Two or more HIIT/cardio activities | Nothing is changed, a warning is printed. |
-| Activity already synced (has the `[wod-sync]` footer) | Skipped. It never edits the same activity twice. |
+| Activity already synced (has the footer, or an older `[wod-sync]` one) | Skipped. It never edits the same activity twice. |
 | You renamed it or wrote a description yourself | Skipped. Your own edits are never overwritten. |
 | Training recorded but the box has no WOD that day | Nothing is changed. |
 | No clear booking (booked nowhere, at two boxes, or the check failed) | Nothing is changed (see [Two boxes](#two-boxes)). |

@@ -7,6 +7,7 @@ from arbox_sync.sync import (
     Box,
     Outcome,
     build_update,
+    has_sync_marker,
     is_default_name,
     run_sync,
     select_activity,
@@ -145,11 +146,22 @@ def test_run_sync_covers_window_and_counts():
 
 # --- marker and footer ------------------------------------------------------
 
-def test_footer_carries_the_marker_and_the_project_link():
-    assert config.SYNC_FOOTER.startswith(config.SYNC_MARKER)
-    assert "Synced automatically" in config.SYNC_FOOTER
-    assert config.PROJECT_URL in config.SYNC_FOOTER
+def test_footer_is_only_the_project_link():
+    assert config.SYNC_FOOTER == f"For more info: {config.PROJECT_URL}"
+    assert "Synced automatically" not in config.SYNC_FOOTER
+    assert "[wod-sync]" not in config.SYNC_FOOTER
 
 
-def test_activity_with_the_old_marker_counts_as_synced():
+def test_activity_with_the_new_footer_counts_as_synced():
+    assert has_sync_marker("some WOD\n\n" + config.SYNC_FOOTER)
+
+
+def test_activity_with_the_old_markers_counts_as_synced():
     assert build_update(act(desc="old WOD\n\n[arbox-sync]"), WOD) is None
+    old_footer = f"[wod-sync] Synced automatically\nFor more info: {config.PROJECT_URL}"
+    assert build_update(act(desc="old WOD\n\n" + old_footer), WOD) is None
+    assert has_sync_marker("[wod-sync]")
+
+
+def test_a_plain_description_is_not_a_sync_marker():
+    assert not has_sync_marker("felt great, more info later")

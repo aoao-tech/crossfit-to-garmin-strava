@@ -2,7 +2,7 @@
 
 Automatically puts your CrossFit box's workout of the day (WOD) into your **Garmin Connect** activity, and optionally into the same activity on **Strava** (see [Strava](#strava-optional)). It reads the WOD from **Arbox**, and if you train at a second box too, it works out which box each session belongs to and uses that box's WOD (see [Two boxes](#two-boxes)).
 
-You record your class on your Garmin watch as a HIIT activity. Later, this tool finds that activity and sets:
+You record your class on your Garmin watch as a HIIT (or indoor cardio) activity. Later, this tool finds that activity and sets:
 
 - **Title:** `CrossFit WOD`
 - **Description:** the full workout from your box, every section (warm-up, strength, metcon...), as your box published it,
@@ -39,13 +39,13 @@ which box each session came from.
 
 The catch: a Garmin HIIT activity saves no location, so the tool can't tell the boxes apart from
 the workout data itself. What it *can* check is whether you **booked a class** that day — you book
-in the box's app before every session. So for each day you recorded a HIIT on Garmin, it asks
+in the box's app before every session. So for each day you recorded a class on Garmin, it asks
 every box "did you book here?" and each answers yes, no, or "can't tell":
 
 | Answers | What happens |
 |---|---|
 | Exactly one box says yes | That box's WOD is written. |
-| Two boxes say yes | Nothing is written, a warning is printed. |
+| Two boxes say yes | Nothing is written. The run log notes it. |
 | No box says yes | Nothing is written (counted as `no_box`). |
 
 It never guesses: a booking check that fails counts as "can't tell", never as "no".

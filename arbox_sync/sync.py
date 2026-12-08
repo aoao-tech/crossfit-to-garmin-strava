@@ -4,7 +4,8 @@ Rules (pure functions, tested without network):
 - No HIIT/indoor cardio activity on a day means no training: no box is contacted.
 - With more than one box, the box you booked decides whose WOD is written. If that isn't
   clear (no booking found, a check failed, booked twice), nothing is written: never a guess.
-- More than one training activity on a day: change nothing, report AMBIGUOUS.
+- More than one training activity on a day: the HIIT is the class. With no single HIIT among
+  them (two HIITs, or two indoor cardio), change nothing and report AMBIGUOUS.
 - An activity already carrying the sync marker, or one the user renamed or described by hand,
   is never touched (idempotent, never overwrites manual edits).
 - The day's WOD is resolved once and written to every destination (Garmin, and Strava when
@@ -62,7 +63,11 @@ def select_activity(activities: tuple[Activity, ...]) -> tuple[Activity | None, 
     if not training:
         return None, Outcome.NO_TRAINING
     if len(training) > 1:
-        return None, Outcome.AMBIGUOUS
+        # A HIIT next to another training type is the class: the other one is left alone.
+        hiits = [a for a in training if a.type_key == config.CLASS_TYPE_KEY]
+        if len(hiits) != 1:
+            return None, Outcome.AMBIGUOUS
+        return hiits[0], Outcome.MATCH
     return training[0], Outcome.MATCH
 
 
@@ -241,7 +246,7 @@ def run_sync(end_day: date, *, days: int, garmin: Any, boxes: Sequence[Box], str
         outcome = sync_day(day, garmin, boxes, dry_run=dry_run, activities=activities, wods=wods)
         counts[outcome] += 1
         if outcome == Outcome.AMBIGUOUS:
-            logger.warning("A day had more than one HIIT/indoor cardio activity, so it was left unchanged.")
+            logger.warning("A day had two HIITs (or two indoor cardio), so it was left unchanged.")
         if strava is not None:
             strava_outcome = _strava_step(day, activities, strava, wods, dry_run)
             if strava_outcome is not None:

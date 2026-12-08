@@ -45,6 +45,17 @@ def test_plain_cardio_does_not_count_as_training():
     assert chosen is None and outcome == Outcome.NO_TRAINING
 
 
+def test_hiit_wins_over_indoor_cardio_on_the_same_day():
+    chosen, outcome = select_activity((act(1, type_key="indoor_cardio", name="Indoor Cardio"), act(2)))
+    assert chosen.activity_id == 2 and outcome == Outcome.MATCH
+
+
+def test_two_indoor_cardio_without_a_hiit_is_ambiguous():
+    acts = (act(1, type_key="indoor_cardio", name="Indoor Cardio"), act(2, type_key="indoor_cardio", name="Indoor Cardio"))
+    chosen, outcome = select_activity(acts)
+    assert chosen is None and outcome == Outcome.AMBIGUOUS
+
+
 def test_two_training_activities_is_ambiguous():
     chosen, outcome = select_activity((act(1), act(2)))
     assert chosen is None and outcome == Outcome.AMBIGUOUS

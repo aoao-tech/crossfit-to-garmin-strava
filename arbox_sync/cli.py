@@ -142,7 +142,7 @@ def sync(day: date, days: int, apply: bool) -> None:
     summary = " ".join(f"{o.value}={counts[o]}" for o in (*Outcome, *StravaOutcome) if counts[o])
     click.echo(f"{'' if apply else 'DRY RUN (use --apply to write): '}{days} days: {summary}")
     if counts[Outcome.AMBIGUOUS]:
-        click.echo("WARNING: some days had more than one HIIT/indoor cardio activity and were left unchanged.", err=True)
+        click.echo("WARNING: some days had two HIITs (or two indoor cardio) and were left unchanged.", err=True)
     if counts[Outcome.NO_BOX]:
         click.echo("NOTE: on some training days it wasn't clear which box you were at; nothing was written there.")
     code = _strava_followup(strava_client, counts)

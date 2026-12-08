@@ -23,11 +23,11 @@ Garmin decides whether you trained. Your booking decides which box. That box fil
 |---|---|
 | No HIIT or indoor cardio activity | Treated as a rest day. No box is contacted, not even for a booking check. |
 | Exactly one HIIT/indoor cardio activity | It checks where you booked a class that day, then writes that box's WOD into it. |
-| Two or more HIIT/indoor cardio activities | Nothing is changed. It can't tell which one was the class, so the run log notes it. |
+| A HIIT and an indoor cardio on the same day | The HIIT gets the WOD. The indoor cardio is left alone. |
 | Activity already synced (has the footer, or an older `[wod-sync]` one) | Skipped. It never edits the same activity twice. |
 | You renamed it or wrote a description yourself | Skipped. Your own edits are never overwritten. |
 | Training recorded but the box has no WOD that day | Nothing is changed. |
-| No clear booking (booked nowhere, at two boxes, or the check failed) | Nothing is changed (see [Two boxes](#two-boxes)). |
+| No booking found, or the booking check failed | Nothing is changed (see [Two boxes](#two-boxes)). |
 
 Only the title and description change. Your workout data (time, heart rate, etc.) is never touched.
 
@@ -39,13 +39,12 @@ which box each session came from.
 
 The catch: a Garmin HIIT activity saves no location, so the tool can't tell the boxes apart from
 the workout data itself. What it *can* check is whether you **booked a class** that day — you book
-in the box's app before every session. So for each day you recorded a class on Garmin, it asks
+in the box's app before every session. So for each day you recorded a HIIT on Garmin, it asks
 every box "did you book here?" and each answers yes, no, or "can't tell":
 
 | Answers | What happens |
 |---|---|
-| Exactly one box says yes | That box's WOD is written. |
-| Two boxes say yes | Nothing is written. The run log notes it. |
+| One box says yes | That box's WOD is written. |
 | No box says yes | Nothing is written (counted as `no_box`). |
 
 It never guesses: a booking check that fails counts as "can't tell", never as "no".

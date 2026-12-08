@@ -44,6 +44,8 @@ FALLBACK_TITLE = os.getenv("SYNC_FALLBACK_TITLE", "CrossFit WOD")
 TRAINING_TYPE_KEYS = frozenset(
     k.strip() for k in os.getenv("SYNC_ACTIVITY_TYPES", "hiit,indoor_cardio").split(",") if k.strip()
 )
+# On a day with more than one training activity, the one of this type is the class.
+CLASS_TYPE_KEY = "hiit"
 # Endings of the names Garmin gives new activities of those types ("HIIT", "<City> HIIT", "Cardio"...).
 DEFAULT_NAME_SUFFIXES = ("hiit", "cardio")
 # Every synced description ends with this footer. It is also how the sync knows an activity is

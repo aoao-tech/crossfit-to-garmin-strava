@@ -42,7 +42,7 @@ FALLBACK_TITLE = os.getenv("SYNC_FALLBACK_TITLE", "CrossFit WOD")
 
 # Garmin activity types that count as a CrossFit session. No such activity on a day = no training.
 TRAINING_TYPE_KEYS = frozenset(
-    k.strip() for k in os.getenv("SYNC_ACTIVITY_TYPES", "hiit,indoor_cardio,cardio").split(",") if k.strip()
+    k.strip() for k in os.getenv("SYNC_ACTIVITY_TYPES", "hiit,indoor_cardio").split(",") if k.strip()
 )
 # Endings of the names Garmin gives new activities of those types ("HIIT", "<City> HIIT", "Cardio"...).
 DEFAULT_NAME_SUFFIXES = ("hiit", "cardio")

@@ -1,7 +1,7 @@
 """Sync logic: Garmin decides whether there was training, your bookings decide the box.
 
 Rules (pure functions, tested without network):
-- No HIIT/cardio activity on a day means no training: no box is contacted.
+- No HIIT/indoor cardio activity on a day means no training: no box is contacted.
 - With more than one box, the box you booked decides whose WOD is written. If that isn't
   clear (no booking found, a check failed, booked twice), nothing is written: never a guess.
 - More than one training activity on a day: change nothing, report AMBIGUOUS.
@@ -241,7 +241,7 @@ def run_sync(end_day: date, *, days: int, garmin: Any, boxes: Sequence[Box], str
         outcome = sync_day(day, garmin, boxes, dry_run=dry_run, activities=activities, wods=wods)
         counts[outcome] += 1
         if outcome == Outcome.AMBIGUOUS:
-            logger.warning("A day had more than one HIIT/cardio activity; left it unchanged.")
+            logger.warning("A day had more than one HIIT/indoor cardio activity, so it was left unchanged.")
         if strava is not None:
             strava_outcome = _strava_step(day, activities, strava, wods, dry_run)
             if strava_outcome is not None:

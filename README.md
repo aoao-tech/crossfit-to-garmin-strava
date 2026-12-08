@@ -21,9 +21,9 @@ Garmin decides whether you trained. Your booking decides which box. That box fil
 
 | On Garmin that day | What happens |
 |---|---|
-| No HIIT or cardio activity | Treated as a rest day. No box is contacted, not even for a booking check. |
-| Exactly one HIIT/cardio activity | It checks where you booked a class that day, then writes that box's WOD into it. |
-| Two or more HIIT/cardio activities | Nothing is changed, a warning is printed. |
+| No HIIT or indoor cardio activity | Treated as a rest day. No box is contacted, not even for a booking check. |
+| Exactly one HIIT/indoor cardio activity | It checks where you booked a class that day, then writes that box's WOD into it. |
+| Two or more HIIT/indoor cardio activities | Nothing is changed. It can't tell which one was the class, so the run log notes it. |
 | Activity already synced (has the footer, or an older `[wod-sync]` one) | Skipped. It never edits the same activity twice. |
 | You renamed it or wrote a description yourself | Skipped. Your own edits are never overwritten. |
 | Training recorded but the box has no WOD that day | Nothing is changed. |
@@ -223,7 +223,7 @@ Optional environment variables:
 |---|---|---|
 | `SYNC_TIMEZONE` | `Asia/Jerusalem` | timezone used for "today" |
 | `SYNC_LOOKBACK_DAYS` | `5` | default number of days per run |
-| `SYNC_ACTIVITY_TYPES` | `hiit,indoor_cardio,cardio` | Garmin activity types that count as a class |
+| `SYNC_ACTIVITY_TYPES` | `hiit,indoor_cardio` | Garmin activity types that count as a class (plain cardio does not: it can be anything) |
 | `SYNC_FALLBACK_TITLE` | `CrossFit WOD` | title written to the activity |
 | `SYNC_PROJECT_URL` | this repo's URL | the link in the description footer (point it at your fork if you like) |
 | `ARBOX_BOXES_ID` | `23` | your home Arbox box id (used to check registration) |

@@ -34,9 +34,15 @@ def test_single_hiit_is_selected():
     assert chosen.activity_id == 1 and outcome == Outcome.MATCH
 
 
-def test_cardio_counts_as_training():
-    chosen, _ = select_activity((act(type_key="indoor_cardio", name="Cardio"),))
+def test_indoor_cardio_counts_as_training():
+    chosen, _ = select_activity((act(type_key="indoor_cardio", name="Indoor Cardio"),))
     assert chosen is not None
+
+
+def test_plain_cardio_does_not_count_as_training():
+    # Plain cardio can be anything (e.g. training outside), so it never starts a sync.
+    chosen, outcome = select_activity((act(type_key="cardio", name="Cardio"),))
+    assert chosen is None and outcome == Outcome.NO_TRAINING
 
 
 def test_two_training_activities_is_ambiguous():

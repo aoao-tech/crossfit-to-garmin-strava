@@ -80,7 +80,7 @@ jobs:
           BOOSTAPP_SESSION: ${{ secrets.BOOSTAPP_SESSION }}
         run: |
           if [ -z "$BOOSTAPP_SESSION" ]; then
-            echo "No Boostapp login set; the second box's bookings can't be checked."
+            echo "No Boostapp login set; the second box's bookings can't be checked, so every HIIT day fails the run."
             exit 0
           fi
           umask 077

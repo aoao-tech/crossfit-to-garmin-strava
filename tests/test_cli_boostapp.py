@@ -1,4 +1,6 @@
 import json
+
+import pytest
 from collections import Counter
 from datetime import date
 
@@ -62,9 +64,10 @@ def test_second_box_uses_the_boostapp_booking_check():
     assert boxes[1].booked_class(date(2026, 12, 6)) == "Strongman"
 
 
-def test_second_box_without_a_boostapp_login_cant_tell():
+def test_second_box_without_a_boostapp_login_is_a_failed_check():
     boxes = cli._boxes(FakeArbox(), FakeCrossFitEy(), None)
-    assert boxes[1].was_booked(date(2026, 12, 6)) is None
+    with pytest.raises(BoostappAuthError, match="No Boostapp login is saved"):
+        boxes[1].was_booked(date(2026, 12, 6))
     assert boxes[1].booked_class is None
 
 

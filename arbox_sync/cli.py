@@ -98,7 +98,8 @@ def _boostapp() -> boostapp_mod.BoostappClient | None:
 
 
 def _no_booking_check(_day: date) -> None:
-    return None  # "can't tell"
+    """The second box with no Boostapp login: its bookings can't be checked, which is a failure."""
+    raise boostapp_mod.BoostappAuthError(f"No Boostapp login is saved. {boostapp_mod.RELOGIN_HINT}")
 
 
 def _boxes(arbox_client, crossfitey_client, boostapp_client) -> tuple[Box, ...]:
@@ -108,8 +109,7 @@ def _boxes(arbox_client, crossfitey_client, boostapp_client) -> tuple[Box, ...]:
     if crossfitey_client is not None:
         booked = boostapp_client.was_booked if boostapp_client is not None else _no_booking_check
         booked_class = boostapp_client.booked_class if boostapp_client is not None else None
-        why = ("the app only answers for today and later" if boostapp_client is not None
-               else "no Boostapp login is saved")
+        why = "the app only answers for today and later"
         boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked, booked_class,
                          wod_system=P.EY_WORKOUTS, booking_system=P.EY_REGISTRATION, cant_tell_reason=why))
     return tuple(boxes)

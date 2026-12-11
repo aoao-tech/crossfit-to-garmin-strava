@@ -160,3 +160,17 @@ def test_strava_read_and_write_are_told_apart():
 def test_github_error_line_escapes_newlines_and_title_colons():
     assert P._escape("a\nb%c") == "a%0Ab%25c"
     assert P._escape("x: y, z", prop=True) == "x%3A y%2C z"
+
+
+def test_a_failed_booking_check_fails_the_run_even_when_the_other_box_answers():
+    garmin = FakeGarmin((hiit(),))
+    counts, problems = run(garmin, (arbox(booked=RuntimeError("Arbox request failed with HTTP 500")),
+                                    even_yehuda(booked=True)))
+    assert counts[Outcome.UPDATED] == 1  # Even Yehuda said yes, so its WOD is still written
+    assert problems.lines() == ["Arbox: checking which class you booked failed: Arbox request failed with HTTP 500"]
+
+
+def test_no_booking_check_happens_on_a_day_without_hiit():
+    rest_day = FakeGarmin((Activity(1, "Run", "", "running", "2026-12-11 07:00:00"),))
+    _, problems = run(rest_day, (arbox(booked=RuntimeError("down")), even_yehuda(booked=RuntimeError("down"))))
+    assert not problems

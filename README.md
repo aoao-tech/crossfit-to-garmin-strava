@@ -70,7 +70,7 @@ example, a day a run missed) the second box can only say "can't tell", so a trai
 Arbox booking gets nothing written. You can add that WOD yourself.
 
 The second box needs both of its logins: `crossfitey login` for its WOD and `boostapp login` for its
-bookings. Without the booking login it can never say "yes", so its WOD is never used.
+bookings. Without the booking login, every HIIT day fails the run.
 
 If you only set up Arbox, none of this applies: every training day just uses Arbox.
 
@@ -114,7 +114,8 @@ you missed (within the lookback).
 ## When a run fails
 
 Each problem gets its own line naming the system and what failed there, and the run fails so GitHub
-emails you. The rest of the run still happens.
+emails you. The rest of the run still happens. On a HIIT day this includes a booking that can't be
+checked at Arbox or Even Yehuda, no booked class found, and a class name that can't be read.
 
 ```
 FAILED: Even Yehuda registration (the Boostapp booking app): checking which class you booked failed: Boostapp rejected the saved login. ...

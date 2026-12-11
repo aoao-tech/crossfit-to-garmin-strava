@@ -202,7 +202,7 @@ python -m arbox_sync boostapp booked                      # did you book at the 
 
 ## Running on a schedule
 
-The `sync` workflow runs in GitHub Actions **every day at 22:17** Israel time, processing the last 5 days each
+The `sync` workflow runs in GitHub Actions **every day at 21:05** Israel time, processing the last 5 days each
 time, so your computer can stay off. Daily, because the second box's bookings can only be checked on the same day. You can also start it by hand from the Actions tab, with an optional date,
 number of days, and a "dry run" switch.
 

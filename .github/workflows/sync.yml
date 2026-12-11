@@ -1,5 +1,5 @@
 # Writes each day's WOD (from the right box) into that day's Garmin HIIT activity, and Strava's copy of it.
-# Triggered daily at 22:17 Israel time by an outside scheduler (see README); GitHub's own
+# Triggered daily at 21:05 Israel time by an outside scheduler (see README); GitHub's own
 # schedule below is only a backup. Can also be started by hand.
 # Logs print counts only, never names, IDs, tokens or workout text.
 # Anything that fails (a login, a request, a HIIT day with no booked class) fails the run with one line per problem
@@ -8,12 +8,13 @@ name: sync
 
 on:
   schedule:
-    # BACKUP only. The main trigger is cron-job.org calling this workflow daily at 22:17
+    # BACKUP only. The main trigger is cron-job.org calling this workflow daily at 21:05
     # Israel time, because GitHub's scheduler often delays or drops runs on small repos.
-    # Daily, because the Even Yehuda booking app only answers for the same day.
-    # 20:47 UTC = 22:47 Israel in winter (23:47 in summer), half an hour after the main run, still
+    # Daily, because the Even Yehuda booking app only answers for the same day, and drops the day
+    # once its last class is over.
+    # 19:35 UTC = 21:35 Israel in winter (22:35 in summer), half an hour after the main run, still
     # the same day in Israel. Off the top of the hour on purpose. The sync never writes twice.
-    - cron: "47 20 * * *"
+    - cron: "35 19 * * *"
   workflow_dispatch:
     inputs:
       date:

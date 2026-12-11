@@ -1,13 +1,11 @@
 # TEMPORARY experiment for Sat 2026-12-12 only: when does the Even Yehuda booking app stop listing
 # that day's classes? Read only. Writes nothing anywhere and never fails the run (no emails).
-# Runs every 15 minutes from 20:45 to 00:00 Israel time (18:45-22:00 UTC). Delete this file after.
+# Runs once, at 21:45 Israel time (19:45 UTC). Delete this file after.
 name: boostapp probe (Dec 12)
 
 on:
   schedule:
-    - cron: "45 18 12 12 *"
-    - cron: "*/15 19-21 12 12 *"
-    - cron: "0 22 12 12 *"
+    - cron: "45 19 12 12 *"
   workflow_dispatch:
 
 permissions:

@@ -206,3 +206,22 @@ def test_sync_with_no_wod_and_a_regular_class_writes_nothing():
     boxes = (Box("arbox", lambda _day: None, lambda _day: True, lambda _day: "CrossFit"),)
     assert sync_day(DAY, garmin, boxes, dry_run=False) == Outcome.NO_WOD
     assert garmin.updates == []
+
+
+# --- the name is matched loosely: any case, spacing, punctuation, English or Hebrew --------
+
+def test_a_word_is_found_however_the_box_writes_it():
+    for name in ("Core and Mobility", "core & mobility", "MOBILITY", "Core-Mobility", "מוביליטי", "ניידות וליבה"):
+        assert class_type(name) == "mobility", name
+    for name in ("Strongman", "Strong Man", "strong-man", "סטרונגמן", "אימון כוח"):
+        assert class_type(name) == "strength_training", name
+
+
+def test_an_unknown_class_name_just_stays_hiit():
+    assert class_type("קרוספיט") is None
+    assert class_type("Open Box") is None
+
+
+def test_config_takes_several_words_per_type():
+    assert config._class_types("strong man|כוח=strength_training,Mobility=mobility") == (
+        ("strongman", "strength_training"), ("כוח", "strength_training"), ("mobility", "mobility"))

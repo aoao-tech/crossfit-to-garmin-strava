@@ -1,6 +1,7 @@
 """Central configuration. Every value can be overridden with an env var."""
 
 import os
+import unicodedata
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -51,15 +52,33 @@ CLASS_TYPE_KEY = "hiit"
 DEFAULT_NAME_SUFFIXES = ("hiit", "cardio")
 
 
+def loose(text: str) -> str:
+    """A class name boiled down for matching: any case, any spacing or punctuation, English or Hebrew.
+
+    "Core & Mobility", "CORE-MOBILITY" and "core mobility" all become "coremobility", and Hebrew
+    vowel marks are dropped, so a word is found wherever and however a box writes it.
+    """
+    decomposed = unicodedata.normalize("NFKD", text.casefold())
+    return "".join(ch for ch in decomposed if ch.isalnum())
+
+
 def _class_types(raw: str) -> tuple[tuple[str, str], ...]:
-    pairs = (item.split("=", 1) for item in raw.split(",") if "=" in item)
-    return tuple((word.strip().lower(), key.strip()) for word, key in pairs if word.strip() and key.strip())
+    pairs = []
+    for item in raw.split(","):
+        words, _, key = item.rpartition("=")
+        for word in words.split("|"):
+            if loose(word) and key.strip():
+                pairs.append((loose(word), key.strip()))
+    return tuple(pairs)
 
 
-# The class you booked decides the Garmin activity type: a class whose name contains the word
-# gets that type (you still record HIIT on the watch). Any other class stays HIIT.
-# Format: "word=garmin_type_key,word=garmin_type_key".
-CLASS_NAME_TYPES = _class_types(os.getenv("SYNC_CLASS_TYPES", "strongman=strength_training,mobility=mobility"))
+# The class you booked decides the Garmin activity type: a class whose name contains one of the
+# words, anywhere and in any form, gets that type (you still record HIIT on the watch). Any other
+# class stays HIIT, which is not a failure.
+# Format: "word|word=garmin_type_key,word=garmin_type_key".
+DEFAULT_CLASS_TYPES = ("strongman|סטרונגמן|strength|כוח=strength_training,"
+                       "mobility|מוביליטי|ניידות=mobility")
+CLASS_NAME_TYPES = _class_types(os.getenv("SYNC_CLASS_TYPES", DEFAULT_CLASS_TYPES))
 # Every synced description ends with this footer. It is also how the sync knows an activity is
 # done (never write twice). Older activities carry an older marker instead, still recognized.
 PROJECT_URL = os.getenv("SYNC_PROJECT_URL", "https://github.com/aoao-tech/crossfit-to-garmin-strava")

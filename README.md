@@ -38,9 +38,12 @@ class you booked decides the activity type. You still record HIIT on the watch:
 
 | Class you booked | Garmin activity type | Title |
 |---|---|---|
-| Name contains "Strongman" | Strength Training | the class name |
-| Name contains "Mobility" (e.g. Core Mobility) | Mobility | the class name |
-| Anything else, or the name isn't known | stays HIIT | `CrossFit WOD` |
+| Name contains Strongman, סטרונגמן, Strength or כוח (e.g. אימון כוח) | Strength Training | the class name |
+| Name contains Mobility, מוביליטי or ניידות (e.g. Core and Mobility) | Mobility | the class name |
+| Anything else | stays HIIT (not a failure) | `CrossFit WOD` |
+
+The words are found anywhere in the name and in any form: any case, with or without spaces,
+hyphens or `&` ("Strong Man", "core-mobility"), in English or Hebrew.
 
 The name comes from where you book: the Arbox schedule at the home box, the Boostapp app at the second
 box (same day only, it has no history). The type changes in the same call that writes the WOD, and only
@@ -267,7 +270,7 @@ Optional environment variables:
 | `SYNC_TIMEZONE` | `Asia/Jerusalem` | timezone used for "today" |
 | `SYNC_LOOKBACK_DAYS` | `5` | default number of days per run |
 | `SYNC_ACTIVITY_TYPES` | `hiit` | Garmin activity types that count as a class (cardio does not: it's kept for workouts outside the box) |
-| `SYNC_CLASS_TYPES` | `strongman=strength_training,mobility=mobility` | A booked class whose name contains the word gets that Garmin activity type |
+| `SYNC_CLASS_TYPES` | `strongman\|סטרונגמן\|strength\|כוח=strength_training,mobility\|מוביליטי\|ניידות=mobility` | A booked class whose name contains one of the words (any case, spacing or punctuation) gets that Garmin activity type |
 | `SYNC_FALLBACK_TITLE` | `CrossFit WOD` | title written to the activity |
 | `SYNC_PROJECT_URL` | this repo's URL | the link in the description footer (point it at your fork if you like) |
 | `ARBOX_BOXES_ID` | `23` | your home Arbox box id (used to check registration) |

@@ -100,9 +100,9 @@ def is_untouched(activity: Activity) -> bool:
 
 def class_type(class_name: str | None) -> str | None:
     """The Garmin type for the class you booked, or None to keep HIIT."""
-    lowered = (class_name or "").lower()
+    name = config.loose(class_name or "")
     for word, type_key in config.CLASS_NAME_TYPES:
-        if word in lowered:
+        if word in name:
             return type_key
     return None
 

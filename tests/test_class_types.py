@@ -283,6 +283,11 @@ def test_weightlifting_and_powerlifting_are_strength_training():
         assert class_type(name) == "strength_training", name
 
 
+def test_any_lifting_class_is_strength_training():
+    for name in ("W.LIFTING", "W. Lifting", "Lifting", "Barbell Lifting", "Liftng"):
+        assert class_type(name) == "strength_training", name
+
+
 def test_stretching_is_mobility():
     for name in ("Stretch", "Stretching", "מתיחות", "מתיחה וליבה"):
         assert class_type(name) == "mobility", name

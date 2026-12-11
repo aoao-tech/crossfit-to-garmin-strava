@@ -76,7 +76,7 @@ def _class_types(raw: str) -> tuple[tuple[str, str], ...]:
 # words, anywhere and in any form, gets that type (you still record HIIT on the watch). Any other
 # class stays HIIT, which is not a failure.
 # Format: "word|word=garmin_type_key,word=garmin_type_key".
-DEFAULT_CLASS_TYPES = ("strongman|סטרונגמן|strength|כוח|weightlifting|powerlifting|olympic|אולימפי|הרמת משקולות"
+DEFAULT_CLASS_TYPES = ("strongman|סטרונגמן|strength|כוח|weightlifting|powerlifting|lifting|olympic|אולימפי|הרמת משקולות"
                        "=strength_training,"
                        "mobility|מוביליטי|ניידות|flexibility|גמישות|stretch|מתיח=mobility")
 CLASS_NAME_TYPES = _class_types(os.getenv("SYNC_CLASS_TYPES", DEFAULT_CLASS_TYPES))

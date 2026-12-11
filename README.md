@@ -45,8 +45,6 @@ record HIIT on the watch.
 
 A Strongman or Mobility class with no WOD posted still gets its type. Strava gets the same title,
 but its sport type stays as it is. The words are set in `SYNC_CLASS_TYPES`.
-`python -m arbox_sync classes` lists every class name on the next two weeks' schedules and the
-type each one gets (read only).
 
 ## Two boxes
 

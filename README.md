@@ -2,7 +2,7 @@
 
 Automatically puts your CrossFit box's workout of the day (WOD) into your **Garmin Connect** activity, and optionally into the same activity on **Strava** (see [Strava](#strava-optional)). It reads the WOD from **Arbox**, and if you train at a second box too, it works out which box each session belongs to and uses that box's WOD (see [Two boxes](#two-boxes)).
 
-You record your class on your Garmin watch as a HIIT (or indoor cardio) activity. Later, this tool finds that activity and sets:
+You record your class on your Garmin watch as a HIIT activity. Later, this tool finds that activity and sets:
 
 - **Title:** `CrossFit WOD`
 - **Description:** the full workout from your box, every section (warm-up, strength, metcon...), as your box published it,
@@ -21,15 +21,31 @@ Garmin decides whether you trained. Your booking decides which box. That box fil
 
 | On Garmin that day | What happens |
 |---|---|
-| No HIIT or indoor cardio activity | Treated as a rest day. No box is contacted, not even for a booking check. |
-| Exactly one HIIT/indoor cardio activity | It checks where you booked a class that day, then writes that box's WOD into it. |
-| A HIIT and an indoor cardio on the same day | The HIIT gets the WOD. The indoor cardio is left alone. |
+| No HIIT activity | Treated as a rest day. No box is contacted, not even for a booking check. Cardio activities are never touched. |
+| Exactly one HIIT activity | It checks where you booked a class that day, then writes that box's WOD into it. |
+| The class you booked is Strongman or Mobility | The activity type changes too (see [Class types](#class-types)). |
 | Activity already synced (has the footer, or an older `[wod-sync]` one) | Skipped. It never edits the same activity twice. |
 | You renamed it or wrote a description yourself | Skipped. Your own edits are never overwritten. |
 | Training recorded but the box has no WOD that day | Nothing is changed. |
 | No booking found, or the booking check failed | Nothing is changed (see [Two boxes](#two-boxes)). |
 
 Only the title and description change. Your workout data (time, heart rate, etc.) is never touched.
+
+## Class types
+
+Not every class is a metcon. A long, low heart rate class would pull your HIIT averages down, so the
+class you booked decides the activity type. You still record HIIT on the watch:
+
+| Class you booked | Garmin activity type | Title |
+|---|---|---|
+| Name contains "Strongman" | Strength Training | the class name |
+| Name contains "Mobility" (e.g. Core Mobility) | Mobility | the class name |
+| Anything else, or the name isn't known | stays HIIT | `CrossFit WOD` |
+
+The name comes from where you book: the Arbox schedule at the home box, the Boostapp app at the second
+box (same day only, it has no history). The type changes in the same call that writes the WOD, and only
+on an activity the sync hasn't touched yet. Strava's copy gets the same title, its sport type stays as
+it is.
 
 ## Two boxes
 
@@ -222,7 +238,8 @@ Optional environment variables:
 |---|---|---|
 | `SYNC_TIMEZONE` | `Asia/Jerusalem` | timezone used for "today" |
 | `SYNC_LOOKBACK_DAYS` | `5` | default number of days per run |
-| `SYNC_ACTIVITY_TYPES` | `hiit,indoor_cardio` | Garmin activity types that count as a class (plain cardio does not: it can be anything) |
+| `SYNC_ACTIVITY_TYPES` | `hiit` | Garmin activity types that count as a class (cardio does not: it's kept for workouts outside the box) |
+| `SYNC_CLASS_TYPES` | `strongman=strength_training,mobility=mobility` | A booked class whose name contains the word gets that Garmin activity type |
 | `SYNC_FALLBACK_TITLE` | `CrossFit WOD` | title written to the activity |
 | `SYNC_PROJECT_URL` | this repo's URL | the link in the description footer (point it at your fork if you like) |
 | `ARBOX_BOXES_ID` | `23` | your home Arbox box id (used to check registration) |

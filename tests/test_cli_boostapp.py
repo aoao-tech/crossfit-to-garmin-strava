@@ -16,6 +16,9 @@ class FakeArbox:
     def is_registered(self, day):
         return True
 
+    def booked_class(self, day):
+        return None
+
 
 class FakeCrossFitEy:
     def get_wod(self, day):
@@ -39,6 +42,9 @@ class FakeBoostapp:
             raise self.raises
         return []
 
+    def booked_class(self, day):
+        return "Strongman"
+
 
 # --- the box list -------------------------------------------------------------
 
@@ -52,11 +58,13 @@ def test_second_box_uses_the_boostapp_booking_check():
     boxes = cli._boxes(FakeArbox(), FakeCrossFitEy(), boostapp)
     assert [b.name for b in boxes] == ["arbox", "even_yehuda"]
     assert boxes[1].was_booked(date(2026, 12, 6)) is True
+    assert boxes[1].booked_class(date(2026, 12, 6)) == "Strongman"
 
 
 def test_second_box_without_a_boostapp_login_cant_tell():
     boxes = cli._boxes(FakeArbox(), FakeCrossFitEy(), None)
     assert boxes[1].was_booked(date(2026, 12, 6)) is None
+    assert boxes[1].booked_class is None
 
 
 # --- sync: alerts -------------------------------------------------------------

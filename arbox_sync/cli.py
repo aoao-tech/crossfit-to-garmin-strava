@@ -87,10 +87,11 @@ def _no_booking_check(_day: date) -> None:
 
 def _boxes(arbox_client, crossfitey_client, boostapp_client) -> tuple[Box, ...]:
     """The boxes you train at. To add a box: its WOD reader + booking check, one entry here."""
-    boxes = [Box("arbox", arbox_client.get_wod, arbox_client.is_registered)]
+    boxes = [Box("arbox", arbox_client.get_wod, arbox_client.is_registered, arbox_client.booked_class)]
     if crossfitey_client is not None:
         booked = boostapp_client.was_booked if boostapp_client is not None else _no_booking_check
-        boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked))
+        booked_class = boostapp_client.booked_class if boostapp_client is not None else None
+        boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked, booked_class))
     return tuple(boxes)
 
 
@@ -126,7 +127,7 @@ def _strava_followup(client: strava_mod.StravaClient | None, counts) -> int:
               help="How many days to process, ending at --date.")
 @click.option("--apply", is_flag=True, help="Actually write to Garmin (and Strava). Without it, nothing changes.")
 def sync(day: date, days: int, apply: bool) -> None:
-    """Write each day's WOD into that day's Garmin (and Strava) HIIT/indoor cardio activity."""
+    """Write each day's WOD into that day's Garmin (and Strava) HIIT activity."""
     garmin_client, arbox_client = _garmin(), _arbox()
     crossfitey_client, boostapp_client, strava_client = _crossfitey(), _boostapp(), _strava()
     boxes = _boxes(arbox_client, crossfitey_client, boostapp_client)
@@ -142,7 +143,7 @@ def sync(day: date, days: int, apply: bool) -> None:
     summary = " ".join(f"{o.value}={counts[o]}" for o in (*Outcome, *StravaOutcome) if counts[o])
     click.echo(f"{'' if apply else 'DRY RUN (use --apply to write): '}{days} days: {summary}")
     if counts[Outcome.AMBIGUOUS]:
-        click.echo("WARNING: some days had two HIITs (or two indoor cardio) and were left unchanged.", err=True)
+        click.echo("WARNING: some days had two HIITs and were left unchanged.", err=True)
     if counts[Outcome.NO_BOX]:
         click.echo("NOTE: on some training days it wasn't clear which box you were at; nothing was written there.")
     code = _strava_followup(strava_client, counts)

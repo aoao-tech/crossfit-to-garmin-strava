@@ -1,11 +1,14 @@
 """Sync logic: Garmin decides whether there was training, your bookings decide the box.
 
 Rules (pure functions, tested without network):
-- No HIIT/indoor cardio activity on a day means no training: no box is contacted.
+- No HIIT activity on a day means no training: no box is contacted. Cardio is never touched.
 - With more than one box, the box you booked decides whose WOD is written. If that isn't
   clear (no booking found, a check failed, booked twice), nothing is written: never a guess.
 - More than one training activity on a day: the HIIT is the class. With no single HIIT among
-  them (two HIITs, or two indoor cardio), change nothing and report AMBIGUOUS.
+  them, change nothing and report AMBIGUOUS.
+- The class you booked decides the activity type (config.CLASS_NAME_TYPES): a Strongman class
+  becomes Strength Training, a Mobility class becomes Mobility, and gets the class name as its
+  title. Any other class, or a class whose name isn't known, stays HIIT with the usual title.
 - An activity already carrying the sync marker, or one the user renamed or described by hand,
   is never touched (idempotent, never overwrites manual edits).
 - The day's WOD is resolved once and written to every destination (Garmin, and Strava when
@@ -56,6 +59,7 @@ class Update:
     activity_id: int
     name: str
     description: str
+    type_key: str | None = None  # None: leave the activity type as it is
 
 
 def select_activity(activities: tuple[Activity, ...]) -> tuple[Activity | None, Outcome]:
@@ -89,11 +93,23 @@ def is_untouched(activity: Activity) -> bool:
     return is_untouched_text(activity.name, activity.description)
 
 
-def build_update(activity: Activity, wod: Wod) -> Update | None:
+def class_type(class_name: str | None) -> str | None:
+    """The Garmin type for the class you booked, or None to keep HIIT."""
+    lowered = (class_name or "").lower()
+    for word, type_key in config.CLASS_NAME_TYPES:
+        if word in lowered:
+            return type_key
+    return None
+
+
+def build_update(activity: Activity, wod: Wod, class_name: str | None = None) -> Update | None:
     if has_sync_marker(activity.description) or not is_untouched(activity):
         return None
     description = f"{wod.text}\n\n{config.SYNC_FOOTER}"
-    return Update(activity.activity_id, wod.title, description)
+    type_key = class_type(class_name)
+    if type_key is None or type_key == activity.type_key:
+        return Update(activity.activity_id, wod.title, description)
+    return Update(activity.activity_id, class_name.strip(), description, type_key)
 
 
 @dataclass(frozen=True)
@@ -106,6 +122,8 @@ class Box:
     name: str
     get_wod: Callable[[date], Wod | None]
     was_booked: Callable[[date], bool | None]
+    # The name of the class you booked there that day, or None when it isn't known.
+    booked_class: Callable[[date], str | None] | None = None
 
 
 # Used when no box says "booked". A placeholder for a future box that publishes WODs but has
@@ -150,11 +168,26 @@ def pick_box(day: date, boxes: Sequence[Box]) -> Box | None:
 class Resolved:
     box: Box | None
     wod: Wod | None
+    class_name: str | None = None
+
+
+def _class_name(box: Box, day: date) -> str | None:
+    """A failed lookup means "name not known", so the class simply stays HIIT."""
+    if box.booked_class is None:
+        return None
+    try:
+        return box.booked_class(day)
+    except Exception as exc:  # any failure, incl. auth: never guess from it
+        logger.debug("%s: %s class name lookup failed (%s)", day, box.name, type(exc).__name__)
+        return None
 
 
 def resolve(day: date, boxes: Sequence[Box]) -> Resolved:
     box = pick_box(day, boxes)
-    return Resolved(box, box.get_wod(day) if box else None)
+    if box is None:
+        return Resolved(None, None)
+    wod = box.get_wod(day)
+    return Resolved(box, wod, _class_name(box, day) if wod is not None else None)
 
 
 class WodResolver:
@@ -188,11 +221,16 @@ def sync_day(day: date, garmin: Any, boxes: Sequence[Box], *, dry_run: bool,
     if wod is None:
         logger.debug("%s: training found but no WOD available for that day", day)
         return Outcome.NO_WOD
-    update = build_update(activity, wod)
+    update = build_update(activity, wod, resolved.class_name)
     if dry_run:
-        logger.debug("%s: would set title %r and a %d-char description", day, update.name, len(update.description))
+        logger.debug("%s: would set title %r, a %d-char description and type %s", day, update.name,
+                     len(update.description), update.type_key or "unchanged")
         return Outcome.WOULD_UPDATE
-    garmin.update_activity(update.activity_id, name=update.name, description=update.description)
+    if update.type_key:
+        garmin.update_activity(update.activity_id, name=update.name, description=update.description,
+                               type_key=update.type_key)
+    else:
+        garmin.update_activity(update.activity_id, name=update.name, description=update.description)
     return Outcome.UPDATED
 
 
@@ -212,13 +250,16 @@ def sync_strava_day(day: date, activities: tuple[Activity, ...], strava: Any, wo
     if has_sync_marker(match.description) or not is_untouched_text(match.name, match.description):
         logger.debug("%s: Strava activity already synced or edited by hand", day)
         return StravaOutcome.SKIPPED
-    wod = wods.get(day).wod
+    resolved = wods.get(day)
+    wod = resolved.wod
     if wod is None:
         return StravaOutcome.NO_WOD
     if dry_run:
         logger.debug("%s: would update the Strava activity too", day)
         return StravaOutcome.WOULD_UPDATE
-    strava.update_activity(match, name=wod.title, description=f"{wod.text}\n\n{config.SYNC_FOOTER}")
+    # Same title as on Garmin. Strava's sport type is left as it is.
+    title = resolved.class_name.strip() if class_type(resolved.class_name) else wod.title
+    strava.update_activity(match, name=title, description=f"{wod.text}\n\n{config.SYNC_FOOTER}")
     return StravaOutcome.UPDATED
 
 
@@ -246,7 +287,7 @@ def run_sync(end_day: date, *, days: int, garmin: Any, boxes: Sequence[Box], str
         outcome = sync_day(day, garmin, boxes, dry_run=dry_run, activities=activities, wods=wods)
         counts[outcome] += 1
         if outcome == Outcome.AMBIGUOUS:
-            logger.warning("A day had two HIITs (or two indoor cardio), so it was left unchanged.")
+            logger.warning("A day had two HIITs, so it was left unchanged.")
         if strava is not None:
             strava_outcome = _strava_step(day, activities, strava, wods, dry_run)
             if strava_outcome is not None:

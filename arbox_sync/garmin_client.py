@@ -83,11 +83,34 @@ class GarminClient:
         raws = self._api.get_activities_by_date(day.isoformat(), day.isoformat())
         return activities_on_date((parse_activity(r) for r in raws), day)
 
-    def update_activity(self, activity_id: int, *, name: str, description: str) -> None:
-        self._api.update_activity(activity_id, {"activityName": name, "description": description})
+    def update_activity(self, activity_id: int, *, name: str, description: str,
+                        type_key: str | None = None) -> None:
+        """Set name and description, and the activity type too when `type_key` is given.
+
+        One call, so a day never ends up with the WOD but the old type (or the other way round).
+        A type Garmin doesn't list is not sent: the WOD is still written and a warning is logged.
+        """
+        fields: dict[str, Any] = {"activityName": name, "description": description}
+        if type_key:
+            dto = self.type_dto(type_key)
+            if dto is None:
+                logger.warning("Garmin has no activity type %r; wrote the WOD and left the type as it was.",
+                               type_key)
+            else:
+                fields["activityTypeDTO"] = dto
+        self._api.update_activity(activity_id, fields)
 
     def activity_types(self) -> list[dict[str, Any]]:
         return list(self._api.get_activity_types())
+
+    def type_dto(self, type_key: str) -> dict[str, Any] | None:
+        """Garmin's own id triple for a type key, from its list of types (read once)."""
+        if not hasattr(self, "_types"):
+            self._types = {t.get("typeKey"): t for t in self.activity_types() if isinstance(t, dict)}
+        found = self._types.get(type_key)
+        if not found or found.get("typeId") is None:
+            return None
+        return {"typeId": found["typeId"], "typeKey": type_key, "parentTypeId": found.get("parentTypeId")}
 
 
 def interactive_login(

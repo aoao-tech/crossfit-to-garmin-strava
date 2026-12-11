@@ -1,0 +1,181 @@
+"""The class you booked decides the Garmin activity type (Strongman, Mobility), else HIIT stays."""
+
+from datetime import date
+
+from arbox_sync import config
+from arbox_sync.arbox_client import ArboxClient, Section, Wod, booked_class_name
+from arbox_sync.boostapp_client import booked_class_name as boostapp_class_name
+from arbox_sync.garmin_client import Activity, GarminClient
+from arbox_sync.sync import Box, Outcome, build_update, class_type, resolve, sync_day
+
+DAY = date(2026, 12, 11)
+WOD = Wod(DAY, "CrossFit WOD", (Section("Metcon", "5 ATLAS STONES", "General"),))
+
+
+def act(i=1, name="HIIT", desc="", type_key="hiit"):
+    return Activity(i, name, desc, type_key, "2026-12-11 18:00:00")
+
+
+# --- which type a class name gets -----------------------------------------------
+
+def test_strongman_is_strength_training():
+    assert class_type("Strongman") == "strength_training"
+
+
+def test_mobility_matches_anywhere_in_the_name():
+    assert class_type("Core Mobility") == "mobility"
+
+
+def test_regular_or_unknown_class_keeps_hiit():
+    assert class_type("CrossFit") is None
+    assert class_type(None) is None
+    assert class_type("") is None
+
+
+def test_config_parses_word_type_pairs():
+    assert config._class_types("Strongman=strength_training, mobility = mobility,junk") == (
+        ("strongman", "strength_training"), ("mobility", "mobility"))
+
+
+# --- the update -----------------------------------------------------------------
+
+def test_strongman_update_changes_type_and_title():
+    update = build_update(act(), WOD, "Strongman")
+    assert (update.name, update.type_key) == ("Strongman", "strength_training")
+    assert update.description.startswith("Metcon\n5 ATLAS STONES")
+
+
+def test_regular_class_update_keeps_type_and_title():
+    update = build_update(act(), WOD, "CrossFit")
+    assert (update.name, update.type_key) == ("CrossFit WOD", None)
+
+
+def test_unknown_class_update_keeps_type_and_title():
+    update = build_update(act(), WOD, None)
+    assert (update.name, update.type_key) == ("CrossFit WOD", None)
+
+
+# --- end to end with fakes ------------------------------------------------------------
+
+class FakeGarmin:
+    def __init__(self, activities):
+        self.activities, self.updates = activities, []
+
+    def list_activities(self, day):
+        return self.activities
+
+    def update_activity(self, activity_id, *, name, description, type_key=None):
+        self.updates.append((activity_id, name, type_key))
+
+
+def box(class_name, raises=None):
+    def booked_class(_day):
+        if raises:
+            raise raises
+        return class_name
+    return (Box("arbox", lambda _day: WOD, lambda _day: True, booked_class),)
+
+
+def test_sync_writes_the_type_for_a_strongman_class():
+    garmin = FakeGarmin((act(),))
+    assert sync_day(DAY, garmin, box("Strongman"), dry_run=False) == Outcome.UPDATED
+    assert garmin.updates == [(1, "Strongman", "strength_training")]
+
+
+def test_dry_run_changes_nothing():
+    garmin = FakeGarmin((act(),))
+    assert sync_day(DAY, garmin, box("Core Mobility"), dry_run=True) == Outcome.WOULD_UPDATE
+    assert garmin.updates == []
+
+
+def test_failed_name_lookup_keeps_hiit_and_still_writes_the_wod():
+    garmin = FakeGarmin((act(),))
+    assert sync_day(DAY, garmin, box(None, raises=RuntimeError("boom")), dry_run=False) == Outcome.UPDATED
+    assert garmin.updates == [(1, "CrossFit WOD", None)]
+
+
+def test_box_without_a_name_source_keeps_hiit():
+    resolved = resolve(DAY, (Box("arbox", lambda _day: WOD, lambda _day: True),))
+    assert resolved.class_name is None
+
+
+def test_gym_strength_and_cardio_are_never_touched():
+    garmin = FakeGarmin((act(type_key="strength_training", name="Strength"),
+                         act(2, type_key="indoor_cardio", name="Indoor Cardio")))
+    assert sync_day(DAY, garmin, box("Strongman"), dry_run=False) == Outcome.NO_TRAINING
+    assert garmin.updates == []
+
+
+# --- reading the booked class name ------------------------------------------------------
+
+def test_arbox_booked_class_name():
+    classes = [{"user_booked": None, "box_categories": {"name": "CrossFit"}},
+               {"user_booked": 777, "box_categories": {"name": "Core Mobility"}}]
+    assert booked_class_name(classes) == "Core Mobility"
+
+
+def test_arbox_name_unknown_when_nothing_or_two_booked():
+    assert booked_class_name([{"user_booked": None, "box_categories": {"name": "X"}}]) is None
+    two = [{"user_booked": 1, "class_name": "A"}, {"user_booked": 2, "class_name": "B"}]
+    assert booked_class_name(two) is None
+    assert booked_class_name(None) is None
+
+
+def test_boostapp_booked_class_name():
+    classes = [{"startDate": "2026-12-11", "className": "CrossFit", "isClientRegistered": False},
+               {"startDate": "2026-12-11", "className": "Strongman", "isClientRegistered": True},
+               {"startDate": "2026-12-12", "className": "Mobility", "isClientRegistered": True}]
+    assert boostapp_class_name(classes, DAY) == "Strongman"
+    assert boostapp_class_name(classes, date(2026, 12, 10)) is None
+
+
+class FakeSession:
+    def __init__(self):
+        self.calls = 0
+
+    def post(self, url, json, headers, timeout):
+        self.calls += 1
+
+        class Resp:
+            status_code = 200
+
+            @staticmethod
+            def json():
+                return {"data": [{"user_booked": 5, "box_categories": {"name": "Strongman"}}]}
+        return Resp()
+
+
+def test_arbox_reads_the_schedule_once_for_booking_and_name():
+    session = FakeSession()
+    client = ArboxClient("token", session=session)
+    assert client.is_registered(DAY) is True
+    assert client.booked_class(DAY) == "Strongman"
+    assert session.calls == 1
+
+
+# --- the Garmin call ----------------------------------------------------------------------
+
+class FakeApi:
+    def __init__(self):
+        self.sent = []
+
+    def get_activity_types(self):
+        return [{"typeId": 13, "typeKey": "strength_training", "parentTypeId": 29},
+                {"typeId": 99, "typeKey": "hiit", "parentTypeId": 29}]
+
+    def update_activity(self, activity_id, fields):
+        self.sent.append((activity_id, fields))
+
+
+def test_garmin_sends_type_with_name_and_description_in_one_call():
+    api = FakeApi()
+    GarminClient(api).update_activity(1, name="Strongman", description="d", type_key="strength_training")
+    assert api.sent == [(1, {"activityName": "Strongman", "description": "d",
+                             "activityTypeDTO": {"typeId": 13, "typeKey": "strength_training",
+                                                 "parentTypeId": 29}})]
+
+
+def test_garmin_unknown_type_still_writes_the_wod():
+    api = FakeApi()
+    GarminClient(api).update_activity(1, name="Mobility", description="d", type_key="no_such_type")
+    assert api.sent == [(1, {"activityName": "Mobility", "description": "d"})]

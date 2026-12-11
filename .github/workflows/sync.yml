@@ -1,4 +1,4 @@
-# Writes each day's WOD (from the right box) into that day's Garmin HIIT/indoor cardio activity, and Strava's copy of it.
+# Writes each day's WOD (from the right box) into that day's Garmin HIIT activity, and Strava's copy of it.
 # Triggered daily at 22:17 Israel time by an outside scheduler (see README); GitHub's own
 # schedule below is only a backup. Can also be started by hand.
 # Logs print counts only, never names, IDs, tokens or workout text.

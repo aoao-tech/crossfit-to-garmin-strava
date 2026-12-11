@@ -265,3 +265,13 @@ def test_ordinary_crossfit_class_names_never_match():
                  "Functional", "Community WOD", "Competition Class", "Kids", "Teens",
                  "קרוספיט", "אולימפי", "ג'ימנסטיקס", "סיבולת", "אופן בוקס", "מתחילים"):
         assert class_type(name) is None, name
+
+
+def test_flexibility_is_mobility():
+    for name in ("Core and Flexibility", "Flexibility", "Flexability", "גמישות וליבה"):
+        assert class_type(name) == "mobility", name
+
+
+def test_strength_is_strength_training():
+    for name in ("Strength & Metcon", "Strength", "אימון כוח"):
+        assert class_type(name) == "strength_training", name

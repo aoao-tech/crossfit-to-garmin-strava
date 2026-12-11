@@ -39,8 +39,8 @@ record HIIT on the watch.
 
 | Class name | Garmin activity type | Title |
 |---|---|---|
-| Strongman or כוח | Strength Training | the class name |
-| Mobility | Mobility | the class name |
+| Strongman or Strength | Strength Training | the class name |
+| Mobility or Flexibility | Mobility | the class name |
 | Anything else | HIIT | `CrossFit WOD` |
 
 A Strongman or Mobility class with no WOD posted still gets its type. Strava gets the same title,
@@ -256,7 +256,7 @@ Optional environment variables:
 | `SYNC_TIMEZONE` | `Asia/Jerusalem` | timezone used for "today" |
 | `SYNC_LOOKBACK_DAYS` | `5` | default number of days per run |
 | `SYNC_ACTIVITY_TYPES` | `hiit` | Garmin activity types that count as a class (cardio does not: it's kept for workouts outside the box) |
-| `SYNC_CLASS_TYPES` | `strongman\|סטרונגמן\|strength\|כוח=strength_training,mobility\|מוביליטי\|ניידות=mobility` | Words in a class name and the Garmin activity type they set |
+| `SYNC_CLASS_TYPES` | `strongman\|סטרונגמן\|strength\|כוח=strength_training,mobility\|מוביליטי\|ניידות\|flexibility\|גמישות=mobility` | Words in a class name and the Garmin activity type they set |
 | `SYNC_FALLBACK_TITLE` | `CrossFit WOD` | title written to the activity |
 | `SYNC_PROJECT_URL` | this repo's URL | the link in the description footer (point it at your fork if you like) |
 | `ARBOX_BOXES_ID` | `23` | your home Arbox box id (used to check registration) |

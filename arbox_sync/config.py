@@ -77,7 +77,7 @@ def _class_types(raw: str) -> tuple[tuple[str, str], ...]:
 # class stays HIIT, which is not a failure.
 # Format: "word|word=garmin_type_key,word=garmin_type_key".
 DEFAULT_CLASS_TYPES = ("strongman|סטרונגמן|strength|כוח=strength_training,"
-                       "mobility|מוביליטי|ניידות=mobility")
+                       "mobility|מוביליטי|ניידות|flexibility|גמישות=mobility")
 CLASS_NAME_TYPES = _class_types(os.getenv("SYNC_CLASS_TYPES", DEFAULT_CLASS_TYPES))
 # Every synced description ends with this footer. It is also how the sync knows an activity is
 # done (never write twice). Older activities carry an older marker instead, still recognized.

@@ -241,3 +241,27 @@ def test_strength_recorded_on_the_watch_is_never_touched_even_with_a_strongman_c
     boxes = (Box("arbox", lambda _day: WOD, lambda _day: True, lambda _day: "Strongman"),)
     assert sync_day(DAY, garmin, boxes, dry_run=False) == Outcome.NO_TRAINING
     assert garmin.updates == []
+
+
+# --- extra words and small typos ------------------------------------------------------
+
+def test_extra_words_around_the_keyword_still_match():
+    for name in ("Mobility and Core", "Mobility & Flex", "מוביליטי וליבה", "מוביליטי אנד קור"):
+        assert class_type(name) == "mobility", name
+    for name in ("Strongman Workout", "Strong-Man WOD"):
+        assert class_type(name) == "strength_training", name
+
+
+def test_one_typo_in_a_long_keyword_still_matches():
+    for name in ("mobiliti", "Mobilty", "Mobillity", "מובליטי"):
+        assert class_type(name) == "mobility", name
+    for name in ("Strongmen", "Stongman"):
+        assert class_type(name) == "strength_training", name
+
+
+def test_ordinary_crossfit_class_names_never_match():
+    for name in ("CrossFit", "WOD", "Open Gym", "Weightlifting", "Gymnastics", "Endurance", "Hyrox",
+                 "Olympic Lifting", "Foundations", "Barbell Club", "Metcon", "Engine", "Bootcamp",
+                 "Functional", "Community WOD", "Competition Class", "Kids", "Teens",
+                 "קרוספיט", "אולימפי", "ג'ימנסטיקס", "סיבולת", "אופן בוקס", "מתחילים"):
+        assert class_type(name) is None, name

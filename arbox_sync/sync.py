@@ -104,7 +104,36 @@ def class_type(class_name: str | None) -> str | None:
     for word, type_key in config.CLASS_NAME_TYPES:
         if word in name:
             return type_key
+    for word, type_key in config.CLASS_NAME_TYPES:  # then one typo, only for long words
+        if len(word) >= TYPO_MIN_LENGTH and _close_inside(word, name):
+            return type_key
     return None
+
+
+# Words this long tolerate one wrong, missing or extra letter ("mobiliti", "stongman"). Shorter
+# words must match exactly, so an ordinary class name never matches by accident.
+TYPO_MIN_LENGTH = 6
+
+
+def _close_inside(word: str, name: str) -> bool:
+    """True when some part of `name` is at most one edit away from `word`."""
+    for size in (len(word) - 1, len(word), len(word) + 1):
+        for start in range(0, len(name) - size + 1):
+            if _one_edit_at_most(word, name[start:start + size]):
+                return True
+    return False
+
+
+def _one_edit_at_most(a: str, b: str) -> bool:
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) == len(b):
+        return sum(x != y for x, y in zip(a, b)) <= 1
+    short, long_ = (a, b) if len(a) < len(b) else (b, a)
+    for i in range(len(long_)):
+        if long_[:i] + long_[i + 1:] == short:
+            return True
+    return False
 
 
 def build_update(activity: Activity, wod: Wod | None, class_name: str | None = None) -> Update | None:

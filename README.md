@@ -43,7 +43,9 @@ class you booked decides the activity type. You still record HIIT on the watch:
 | Anything else | stays HIIT (not a failure) | `CrossFit WOD` |
 
 The words are found anywhere in the name and in any form: any case, with or without spaces,
-hyphens or `&` ("Strong Man", "core-mobility"), in English or Hebrew.
+hyphens or `&` ("Strong Man", "core-mobility"), with other words around them ("Mobility and Core",
+"Strongman Workout"), in English or Hebrew. A word of 6 letters or more also matches with one
+wrong, missing or extra letter ("mobiliti", "stongman"). Shorter words, like כוח, must match exactly.
 
 The name comes from where you book: the Arbox schedule at the home box, the Boostapp app at the second
 box (same day only, it has no history). The type changes in the same call that writes the WOD, and only

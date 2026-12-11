@@ -111,11 +111,18 @@ Three days before the login expires, a run fails on purpose so GitHub emails you
 works. If you miss it, Strava is skipped until you log in again, and the next run fills in the days
 you missed (within the lookback).
 
-## When a run fails
+## Failure mechanism
 
-Each problem gets its own line naming the system and what failed there, and the run fails so GitHub
-emails you. The rest of the run still happens. On a HIIT day this includes a booking that can't be
-checked at Arbox or Even Yehuda, no booked class found, and a class name that can't be read.
+HIIT on the watch means a CrossFit class. So on a HIIT day, each of these fails the run and GitHub
+emails you:
+
+- Your booking can't be checked at Arbox or at Even Yehuda.
+- No booked class is found at either box.
+- The class name can't be read, so the activity type can't be set.
+
+Anything else that fails (a login, reading a WOD, writing to Garmin or Strava) fails the run the
+same way. Each problem gets its own line naming the system and what failed there, and the rest of
+the run still happens:
 
 ```
 FAILED: Even Yehuda registration (the Boostapp booking app): checking which class you booked failed: Boostapp rejected the saved login. ...

@@ -165,7 +165,7 @@ def test_github_error_line_escapes_newlines_and_title_colons():
 def test_a_failed_booking_check_fails_the_run_even_when_the_other_box_answers():
     garmin = FakeGarmin((hiit(),))
     counts, problems = run(garmin, (arbox(booked=RuntimeError("Arbox request failed with HTTP 500")),
-                                    even_yehuda(booked=True)))
+                                    even_yehuda(booked=True, name="CrossFit")))
     assert counts[Outcome.UPDATED] == 1  # Even Yehuda said yes, so its WOD is still written
     assert problems.lines() == ["Arbox: checking which class you booked failed: Arbox request failed with HTTP 500"]
 

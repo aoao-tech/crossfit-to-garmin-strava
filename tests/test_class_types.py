@@ -225,3 +225,19 @@ def test_an_unknown_class_name_just_stays_hiit():
 def test_config_takes_several_words_per_type():
     assert config._class_types("strong man|כוח=strength_training,Mobility=mobility") == (
         ("strongman", "strength_training"), ("כוח", "strength_training"), ("mobility", "mobility"))
+
+
+# --- only a HIIT from the watch is ever touched --------------------------------------
+
+def test_mobility_recorded_on_the_watch_is_never_touched_even_with_a_mobility_class_booked():
+    garmin = FakeGarmin((act(name="Mobility", type_key="mobility"),))
+    boxes = (Box("arbox", lambda _day: WOD, lambda _day: True, lambda _day: "Core and Mobility"),)
+    assert sync_day(DAY, garmin, boxes, dry_run=False) == Outcome.NO_TRAINING
+    assert garmin.updates == []
+
+
+def test_strength_recorded_on_the_watch_is_never_touched_even_with_a_strongman_class_booked():
+    garmin = FakeGarmin((act(name="Strength", type_key="strength_training"),))
+    boxes = (Box("arbox", lambda _day: WOD, lambda _day: True, lambda _day: "Strongman"),)
+    assert sync_day(DAY, garmin, boxes, dry_run=False) == Outcome.NO_TRAINING
+    assert garmin.updates == []

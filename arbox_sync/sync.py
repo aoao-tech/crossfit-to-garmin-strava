@@ -14,6 +14,8 @@ Rules (pure functions, tested without network):
 - The day's WOD is resolved once and written to every destination (Garmin, and Strava when
   set up). Each destination applies the rules above on its own, so a day already done on
   Garmin can still be filled in on Strava, and a Strava problem never stops the Garmin sync.
+- Anything that fails is recorded by system and part (problems.Problems) and the run goes on
+  with the next day. The command line then fails the run with one line per problem.
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ from enum import Enum
 from typing import Any, Callable, Sequence
 
 from arbox_sync import config
+from arbox_sync import problems as P
 from arbox_sync.arbox_client import Wod
 from arbox_sync.garmin_client import Activity
 from arbox_sync.strava_client import StravaAuthError, find_match
@@ -40,6 +43,7 @@ class Outcome(str, Enum):
     SKIPPED = "skipped"
     NO_BOX = "no_box"  # training, but which box isn't clear (or the empty default box): nothing written
     NO_WOD = "no_wod"
+    ERROR = "error"  # a system failed for this day (see the problem lines): nothing written
     WOULD_UPDATE = "would_update"
     UPDATED = "updated"
 
@@ -124,6 +128,19 @@ class Box:
     was_booked: Callable[[date], bool | None]
     # The name of the class you booked there that day, or None when it isn't known.
     booked_class: Callable[[date], str | None] | None = None
+    # The systems behind the WOD and the booking check, named in failure messages.
+    wod_system: str = ""
+    booking_system: str = ""
+    # Why the booking check may answer "can't tell" without failing.
+    cant_tell_reason: str = ""
+
+    @property
+    def wods_from(self) -> str:
+        return self.wod_system or self.name
+
+    @property
+    def bookings_from(self) -> str:
+        return self.booking_system or self.name
 
 
 # Used when no box says "booked". A placeholder for a future box that publishes WODs but has
@@ -131,36 +148,62 @@ class Box:
 DEFAULT_BOX: Box | None = None
 
 
-def _booked(box: Box, day: date) -> bool | None:
-    """A failed check counts as "can't tell", never as "not booked"."""
+_FAILED = "failed"
+
+
+def _booked(box: Box, day: date, problems: P.Problems) -> bool | None | str:
+    """True, False, None ("can't tell") or _FAILED. A failure is never read as "not booked"."""
     try:
         return box.was_booked(day)
     except Exception as exc:  # any failure, incl. auth: never guess from it
         logger.debug("%s: %s booking check failed (%s)", day, box.name, type(exc).__name__)
-        return None
+        problems.failed(box.bookings_from, "checking which class you booked", exc)
+        return _FAILED
 
 
-def pick_box(day: date, boxes: Sequence[Box]) -> Box | None:
+def _answer_words(box: Box, answer: bool | None | str) -> str:
+    if answer is True:
+        return f"{box.bookings_from}: booked"
+    if answer is False:
+        return f"{box.bookings_from}: not booked"
+    if answer == _FAILED:
+        return f"{box.bookings_from}: the check failed (see its own line)"
+    reason = f" ({box.cant_tell_reason})" if box.cant_tell_reason else ""
+    return f"{box.bookings_from}: can't tell{reason}"
+
+
+def pick_box(day: date, boxes: Sequence[Box], problems: P.Problems | None = None) -> Box | None:
     """The box you trained at, or None when it isn't clear (nothing is written then).
 
     One box set up: it is used, no booking check. Otherwise: exactly one box says "booked"
     -> that box; two or more -> unclear; none, with some "can't tell" -> unclear; none at
     all -> the default box.
     """
+    problems = problems if problems is not None else P.Problems()
     if len(boxes) == 1:
         return boxes[0]
-    answers = [(box, _booked(box, day)) for box in boxes]
+    answers = [(box, _booked(box, day, problems)) for box in boxes]
     booked = [box for box, answer in answers if answer is True]
     if len(booked) == 1:
         logger.debug("%s: booked at %s", day, booked[0].name)
         return booked[0]
+    found = ", ".join(_answer_words(box, answer) for box, answer in answers)
     if booked:
-        logger.warning("A training day was booked at more than one box; left it unchanged.")
+        problems.add("Booking check", "choosing the box",
+                     f"Garmin has a HIIT, but a class was booked at more than one box ({found}). "
+                     "Nothing was written for that day")
         return None
-    if any(answer is None for _, answer in answers):
+    if any(answer is None or answer == _FAILED for _, answer in answers):
         logger.debug("%s: no booking found and some box can't tell; writing nothing", day)
+        problems.add("Booking check", "finding the class you booked",
+                     f"Garmin has a HIIT, but no booked class was found ({found}). "
+                     "Nothing was written for that day")
         return None
     logger.debug("%s: booked nowhere -> default box (%s)", day, DEFAULT_BOX.name if DEFAULT_BOX else "none set")
+    if DEFAULT_BOX is None:
+        problems.add("Booking check", "finding the class you booked",
+                     f"Garmin has a HIIT, but no booked class was found ({found}). "
+                     "Nothing was written for that day")
     return DEFAULT_BOX
 
 
@@ -169,41 +212,48 @@ class Resolved:
     box: Box | None
     wod: Wod | None
     class_name: str | None = None
+    wod_failed: bool = False  # reading the WOD failed (recorded as a problem)
 
 
-def _class_name(box: Box, day: date) -> str | None:
-    """A failed lookup means "name not known", so the class simply stays HIIT."""
+def _class_name(box: Box, day: date, problems: P.Problems) -> str | None:
+    """A failed lookup means "name not known": the WOD is still written and the class stays HIIT."""
     if box.booked_class is None:
         return None
     try:
         name = box.booked_class(day)
     except Exception as exc:  # any failure, incl. auth: never guess from it
-        logger.warning("Couldn't read the booked class name at %s (%s); the class stays HIIT. "
-                       "A login may have expired.", box.name, type(exc).__name__)
+        problems.failed(box.bookings_from, "reading the name of the class you booked", exc)
         return None
     if not name:
-        logger.warning("No booked class name found at %s for a training day; the class stays HIIT.", box.name)
+        problems.add(box.bookings_from, "reading the name of the class you booked",
+                     "a class was booked but its name wasn't found, so it stayed HIIT")
     return name
 
 
-def resolve(day: date, boxes: Sequence[Box]) -> Resolved:
-    box = pick_box(day, boxes)
+def resolve(day: date, boxes: Sequence[Box], problems: P.Problems | None = None) -> Resolved:
+    problems = problems if problems is not None else P.Problems()
+    box = pick_box(day, boxes, problems)
     if box is None:
         return Resolved(None, None)
-    wod = box.get_wod(day)
-    return Resolved(box, wod, _class_name(box, day) if wod is not None else None)
+    try:
+        wod = box.get_wod(day)
+    except Exception as exc:  # recorded, and the next day still runs
+        problems.failed(box.wods_from, "reading the WOD", exc)
+        return Resolved(box, None, wod_failed=True)
+    return Resolved(box, wod, _class_name(box, day, problems) if wod is not None else None)
 
 
 class WodResolver:
     """Resolves each day's box and WOD at most once per run, shared by all destinations."""
 
-    def __init__(self, boxes: Sequence[Box]) -> None:
+    def __init__(self, boxes: Sequence[Box], problems: P.Problems | None = None) -> None:
         self._boxes = tuple(boxes)
         self._cache: dict[date, Resolved] = {}
+        self.problems = problems if problems is not None else P.Problems()
 
     def get(self, day: date) -> Resolved:
         if day not in self._cache:
-            self._cache[day] = resolve(day, self._boxes)
+            self._cache[day] = resolve(day, self._boxes, self.problems)
         return self._cache[day]
 
 
@@ -218,10 +268,13 @@ def sync_day(day: date, garmin: Any, boxes: Sequence[Box], *, dry_run: bool,
     if has_sync_marker(activity.description) or not is_untouched(activity):
         logger.debug("%s: activity already synced or edited by hand", day)
         return Outcome.SKIPPED
-    resolved = wods.get(day) if wods is not None else resolve(day, boxes)
+    wods = wods if wods is not None else WodResolver(boxes)
+    resolved = wods.get(day)
     if resolved.box is None:
         return Outcome.NO_BOX
     wod = resolved.wod
+    if resolved.wod_failed:
+        return Outcome.ERROR
     if wod is None:
         logger.debug("%s: training found but no WOD available for that day", day)
         return Outcome.NO_WOD
@@ -230,11 +283,20 @@ def sync_day(day: date, garmin: Any, boxes: Sequence[Box], *, dry_run: bool,
         logger.debug("%s: would set title %r, a %d-char description and type %s", day, update.name,
                      len(update.description), update.type_key or "unchanged")
         return Outcome.WOULD_UPDATE
-    if update.type_key:
-        garmin.update_activity(update.activity_id, name=update.name, description=update.description,
-                               type_key=update.type_key)
-    else:
-        garmin.update_activity(update.activity_id, name=update.name, description=update.description)
+    try:
+        if update.type_key:
+            type_set = garmin.update_activity(update.activity_id, name=update.name,
+                                              description=update.description, type_key=update.type_key)
+        else:
+            garmin.update_activity(update.activity_id, name=update.name, description=update.description)
+            type_set = True
+    except Exception as exc:
+        wods.problems.failed(P.GARMIN, "writing the WOD into the activity", exc)
+        return Outcome.ERROR
+    if type_set is False:
+        wods.problems.add(P.GARMIN, "changing the activity type",
+                          f"Garmin has no activity type '{update.type_key}', so the WOD was written "
+                          "and the type was left as HIIT")
     return Outcome.UPDATED
 
 
@@ -247,7 +309,8 @@ def sync_strava_day(day: date, activities: tuple[Activity, ...], strava: Any, wo
     activity, _ = select_activity(activities)
     if activity is None:
         return None
-    match = find_match(strava.activities_on(day), datetime.fromisoformat(activity.start_local))
+    listed = _doing("reading the day's activities", strava.activities_on, day)
+    match = find_match(listed, datetime.fromisoformat(activity.start_local))
     if match is None:
         logger.debug("%s: Strava doesn't have this activity yet", day)
         return StravaOutcome.NOT_FOUND
@@ -263,8 +326,24 @@ def sync_strava_day(day: date, activities: tuple[Activity, ...], strava: Any, wo
         return StravaOutcome.WOULD_UPDATE
     # Same title as on Garmin. Strava's sport type is left as it is.
     title = resolved.class_name.strip() if class_type(resolved.class_name) else wod.title
-    strava.update_activity(match, name=title, description=f"{wod.text}\n\n{config.SYNC_FOOTER}")
+    _doing("writing the WOD into the activity", strava.update_activity, match, name=title,
+           description=f"{wod.text}\n\n{config.SYNC_FOOTER}")
     return StravaOutcome.UPDATED
+
+
+class StepFailed(Exception):
+    """A call to one system failed during a named part of the work."""
+
+    def __init__(self, part: str, cause: Exception) -> None:
+        super().__init__(part)
+        self.part, self.cause = part, cause
+
+
+def _doing(part: str, fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    try:
+        return fn(*args, **kwargs)
+    except Exception as exc:
+        raise StepFailed(part, exc) from exc
 
 
 def _strava_step(day: date, activities: tuple[Activity, ...], strava: Any, wods: WodResolver,
@@ -272,22 +351,29 @@ def _strava_step(day: date, activities: tuple[Activity, ...], strava: Any, wods:
     """Strava for one day, never raising: a Strava problem must not stop the Garmin sync."""
     try:
         return sync_strava_day(day, activities, strava, wods, dry_run=dry_run)
-    except StravaAuthError:
-        logger.warning("Strava login expired or was rejected; skipping Strava for this run.")
-        return StravaOutcome.AUTH_FAILED
-    except RuntimeError as exc:
-        logger.warning("%s: Strava request failed (%s); will retry next run.", day, exc)
+    except StepFailed as failed:
+        wods.problems.failed(P.STRAVA, failed.part, failed.cause)
+        if isinstance(failed.cause, StravaAuthError):
+            return StravaOutcome.AUTH_FAILED
         return StravaOutcome.ERROR
 
 
 def run_sync(end_day: date, *, days: int, garmin: Any, boxes: Sequence[Box], strava: Any = None,
-             dry_run: bool) -> Counter:
-    """Process `days` days ending at `end_day` (inclusive), oldest first."""
+             dry_run: bool, problems: P.Problems | None = None) -> Counter:
+    """Process `days` days ending at `end_day` (inclusive), oldest first.
+
+    Failures go into `problems` (one per system and part) and the next day still runs.
+    """
     counts: Counter = Counter()
-    wods = WodResolver(boxes)
+    wods = WodResolver(boxes, problems)
     for offset in range(days - 1, -1, -1):
         day = end_day - timedelta(days=offset)
-        activities = tuple(garmin.list_activities(day))
+        try:
+            activities = tuple(garmin.list_activities(day))
+        except Exception as exc:
+            wods.problems.failed(P.GARMIN, "reading the day's activities", exc)
+            counts[Outcome.ERROR] += 1
+            continue
         outcome = sync_day(day, garmin, boxes, dry_run=dry_run, activities=activities, wods=wods)
         counts[outcome] += 1
         if outcome == Outcome.AMBIGUOUS:

@@ -84,21 +84,24 @@ class GarminClient:
         return activities_on_date((parse_activity(r) for r in raws), day)
 
     def update_activity(self, activity_id: int, *, name: str, description: str,
-                        type_key: str | None = None) -> None:
+                        type_key: str | None = None) -> bool:
         """Set name and description, and the activity type too when `type_key` is given.
 
         One call, so a day never ends up with the WOD but the old type (or the other way round).
-        A type Garmin doesn't list is not sent: the WOD is still written and a warning is logged.
+        A type Garmin doesn't list is not sent: the WOD is still written and False is returned.
         """
         fields: dict[str, Any] = {"activityName": name, "description": description}
+        type_set = True
         if type_key:
             dto = self.type_dto(type_key)
             if dto is None:
                 logger.warning("Garmin has no activity type %r; wrote the WOD and left the type as it was.",
                                type_key)
+                type_set = False
             else:
                 fields["activityTypeDTO"] = dto
         self._api.update_activity(activity_id, fields)
+        return type_set
 
     def activity_types(self) -> list[dict[str, Any]]:
         return list(self._api.get_activity_types())

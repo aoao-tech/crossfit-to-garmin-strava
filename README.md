@@ -61,7 +61,7 @@ every box "did you book here?" and each answers yes, no, or "can't tell":
 | Answers | What happens |
 |---|---|
 | One box says yes | That box's WOD is written. |
-| No box says yes | Nothing is written (counted as `no_box`), and the run fails so GitHub emails you: HIIT is only recorded for CrossFit, so this usually means a login expired. |
+| No box says yes | Nothing is written (counted as `no_box`), and the run fails so GitHub emails you, with a line saying what each box answered. HIIT is only recorded for CrossFit, so this usually means a login expired. |
 
 It never guesses: a booking check that fails counts as "can't tell", never as "no".
 
@@ -111,6 +111,31 @@ itself:
 Three days before the login expires, a run fails on purpose so GitHub emails you while Strava still
 works. If you miss it, Strava is skipped until you log in again, and the next run fills in the days
 you missed (within the lookback).
+
+## When a run fails
+
+Anything that fails is reported by **system and part**, and the rest of the run still happens (the
+next day, the other destination). At the end the run fails with one line per problem, so GitHub
+emails you. Each line is also a GitHub error line, shown at the top of the run page:
+
+```
+FAILED: Even Yehuda registration (the Boostapp booking app): checking which class you booked failed: Boostapp rejected the saved login. Log in to the box's app again, ...
+FAILED: Even Yehuda workouts (the CrossFitEY WOD site): reading the WOD failed: CrossFitEY /week failed with HTTP 502
+FAILED: Garmin: reading the day's activities failed: unexpected error (GarminConnectConnectionError) (3 times this run)
+```
+
+| System | Parts it can fail in |
+|---|---|
+| Garmin | logging in, reading the day's activities, writing the WOD into the activity, changing the activity type |
+| Arbox | logging in, reading the WOD, checking which class you booked, reading the name of the class you booked |
+| Even Yehuda workouts (the CrossFitEY WOD site) | reading the WOD |
+| Even Yehuda registration (the Boostapp booking app) | checking which class you booked, reading the name of the class you booked |
+| Strava | reading the day's activities, writing the WOD into the activity |
+| Booking check | finding the class you booked (no box said yes, or more than one did) |
+
+Exit code 2 means a login was rejected or expired (the line says how to log in again), 3 means the
+Strava login expires soon, and 4 means anything else. Lines carry no dates, names, tokens or workout
+text, and a library's own error message is never printed (only its type), because the logs are public.
 
 ## Requirements
 

@@ -55,6 +55,12 @@ def booked_class_name(classes: Any, day: date) -> str | None:
     return name.strip() if isinstance(name, str) and name.strip() else None
 
 
+def class_names(classes: Any, day: date) -> list[str]:
+    """The name of every class on `day` ("" where the class has no name)."""
+    return [str(item.get("className") or "").strip() for item in (classes or [])
+            if isinstance(item, dict) and item.get("startDate") == day.isoformat()]
+
+
 def login_cookie(raw: str) -> str | None:
     """The `login_...=value` pair from a pasted cookie or Cookie header, else None."""
     text = raw.strip()
@@ -133,6 +139,10 @@ class BoostappClient:
             raise BoostappAuthError(f"Boostapp rejected the saved login. {RELOGIN_HINT}")
         data = payload.get("data")
         return list(data.get("classes") or []) if isinstance(data, dict) else []
+
+    def class_names(self, day: date) -> list[str]:
+        """The names of all classes on `day` (read only, today and later)."""
+        return class_names(self.classes(day), day)
 
     def was_booked(self, day: date, today: date | None = None) -> bool | None:
         """Booked a class on `day`? None (can't tell) for past days: the app has no history."""

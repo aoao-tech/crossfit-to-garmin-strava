@@ -93,6 +93,11 @@ def _class_name(item: dict) -> str:
     return ""
 
 
+def class_names(classes: Any) -> list[str]:
+    """The name of every class in a day's schedule ("" where no name was found)."""
+    return [_class_name(item) for item in (classes or []) if isinstance(item, dict)]
+
+
 def booked_class_name(classes: Any) -> str | None:
     """The name of the one class you booked that day, or None (none, two, or no name)."""
     booked = [item for item in (classes or []) if isinstance(item, dict) and item.get("user_booked")]
@@ -160,6 +165,10 @@ class ArboxClient:
             )
             cache[day] = (payload or {}).get("data")
         return cache[day]
+
+    def class_names(self, day: date) -> list[str]:
+        """The names of all classes at your home box on `day` (read only)."""
+        return class_names(self._schedule(day))
 
     def is_registered(self, day: date) -> bool:
         """True when you booked a class at your home Arbox box on `day`.

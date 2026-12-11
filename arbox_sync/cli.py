@@ -22,7 +22,7 @@ from arbox_sync.crossfitey_client import (
 )
 from arbox_sync.crossfitey_client import login as crossfitey_do_login
 from arbox_sync.garmin_client import GarminAuthError, GarminClient, interactive_login
-from arbox_sync.sync import Box, Outcome, StravaOutcome, run_sync
+from arbox_sync.sync import Box, Outcome, StravaOutcome, class_type, run_sync
 
 EXIT_AUTH = 2  # a login was rejected, expired or isn't saved
 EXIT_RENEW = 3  # everything worked, but a login needs renewing soon (so GitHub emails you)
@@ -289,6 +289,48 @@ def boostapp_booked(day: date) -> None:
         click.echo(f"ERROR: {exc}", err=True)
         sys.exit(EXIT_AUTH)
     click.echo(json.dumps({"date": day.isoformat(), "booked": answer}))
+
+
+_TYPE_LABELS = {"strength_training": "Strength Training", "mobility": "Mobility"}
+
+
+def class_name_report(names_by_box: dict[str, list[str]]) -> list[str]:
+    """One line per distinct class name: the activity type it gets, the name and where it was seen."""
+    seen: dict[str, set[str]] = {}
+    for box, names in names_by_box.items():
+        for name in names:
+            seen.setdefault(name, set()).add(box)
+    rows = []
+    for name, boxes in seen.items():
+        label = _TYPE_LABELS.get(class_type(name) or "", "HIIT") if name else "?"
+        rows.append((label, name or "(no class name found)", ", ".join(sorted(boxes))))
+    order = {"Strength Training": 0, "Mobility": 1, "HIIT": 2, "?": 3}
+    rows.sort(key=lambda row: (order[row[0]], row[1].casefold()))
+    return [f"{label:<18} {name}  ({boxes})" for label, name, boxes in rows]
+
+
+@main.command()
+@click.option("--days", default=14, show_default=True, help="How many days ahead to look, from today.")
+def classes(days: int) -> None:
+    """List every class name on the schedule ahead and the activity type it gets (read only)."""
+    today = _today()
+    dates = [today + timedelta(days=offset) for offset in range(days)]
+    names_by_box: dict[str, list[str]] = {}
+    arbox_client = _arbox()
+    try:
+        names_by_box[P.ARBOX] = [name for day in dates for name in arbox_client.class_names(day)]
+    except (ArboxAuthError, RuntimeError) as exc:
+        _fail_now(P.ARBOX, "reading the schedule", exc)
+    boostapp_client = _boostapp()
+    if boostapp_client is None:
+        click.echo(f"{P.EY_REGISTRATION}: no login saved, skipped.", err=True)
+    else:
+        try:
+            names_by_box["Even Yehuda"] = [name for day in dates for name in boostapp_client.class_names(day)]
+        except (boostapp_mod.BoostappAuthError, RuntimeError) as exc:
+            _fail_now(P.EY_REGISTRATION, "reading the schedule", exc)
+    for line in class_name_report(names_by_box):
+        click.echo(line)
 
 
 @main.group()

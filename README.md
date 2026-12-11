@@ -21,7 +21,7 @@ Garmin decides whether you trained. Your booking decides which box. That box fil
 
 | On Garmin that day | What happens |
 |---|---|
-| No HIIT activity | Treated as a rest day. No box is contacted, not even for a booking check. Cardio activities are never touched. |
+| No HIIT activity | Treated as a rest day. No box is contacted, not even for a booking check. |
 | Exactly one HIIT activity | It checks where you booked a class that day, then writes that box's WOD into it. |
 | The class you booked is Strongman or Mobility | The activity type changes too (see [Class types](#class-types)). |
 | Activity already synced (has the footer, or an older `[wod-sync]` one) | Skipped. It never edits the same activity twice. |
@@ -33,27 +33,18 @@ Only the title and description change. Your workout data (time, heart rate, etc.
 
 ## Class types
 
-Not every class is a metcon. A long, low heart rate class would pull your HIIT averages down, so the
-class you booked decides the activity type. You still record HIIT on the watch:
+The activity type is set by the class name in the booking app (Arbox at the home box, Boostapp at
+the second box), so a long, low heart rate class doesn't pull your HIIT averages down. You still
+record HIIT on the watch.
 
-| Class you booked | Garmin activity type | Title |
+| Class name | Garmin activity type | Title |
 |---|---|---|
-| Name contains Strongman, סטרונגמן, Strength or כוח (e.g. אימון כוח) | Strength Training | the class name |
-| Name contains Mobility, מוביליטי or ניידות (e.g. Core and Mobility) | Mobility | the class name |
-| Anything else | stays HIIT (not a failure) | `CrossFit WOD` |
+| Strongman or כוח | Strength Training | the class name |
+| Mobility | Mobility | the class name |
+| Anything else | HIIT | `CrossFit WOD` |
 
-The words are found anywhere in the name and in any form: any case, with or without spaces,
-hyphens or `&` ("Strong Man", "core-mobility"), with other words around them ("Mobility and Core",
-"Strongman Workout"), in English or Hebrew. A word of 6 letters or more also matches with one
-wrong, missing or extra letter ("mobiliti", "stongman"). Shorter words, like כוח, must match exactly.
-
-The name comes from where you book: the Arbox schedule at the home box, the Boostapp app at the second
-box (same day only, it has no history). The type changes in the same call that writes the WOD, and only
-on an activity the sync hasn't touched yet. Strava's copy gets the same title, its sport type stays as
-it is.
-
-If the box posted no WOD for a Strongman or Mobility class, the activity still gets its type and the
-class name as its title, with no workout text. Any other class with no WOD is left as it is.
+A Strongman or Mobility class with no WOD posted still gets its type. Strava gets the same title,
+but its sport type stays as it is. The words are set in `SYNC_CLASS_TYPES`.
 
 ## Two boxes
 
@@ -69,7 +60,7 @@ every box "did you book here?" and each answers yes, no, or "can't tell":
 | Answers | What happens |
 |---|---|
 | One box says yes | That box's WOD is written. |
-| No box says yes | Nothing is written (counted as `no_box`), and the run fails so GitHub emails you, with a line saying what each box answered. HIIT is only recorded for CrossFit, so this usually means a login expired. |
+| No box says yes | Nothing is written (counted as `no_box`), and the run fails so GitHub emails you. |
 
 It never guesses: a booking check that fails counts as "can't tell", never as "no".
 
@@ -122,28 +113,13 @@ you missed (within the lookback).
 
 ## When a run fails
 
-Anything that fails is reported by **system and part**, and the rest of the run still happens (the
-next day, the other destination). At the end the run fails with one line per problem, so GitHub
-emails you. Each line is also a GitHub error line, shown at the top of the run page:
+Each problem gets its own line naming the system and what failed there, and the run fails so GitHub
+emails you. The rest of the run still happens.
 
 ```
-FAILED: Even Yehuda registration (the Boostapp booking app): checking which class you booked failed: Boostapp rejected the saved login. Log in to the box's app again, ...
+FAILED: Even Yehuda registration (the Boostapp booking app): checking which class you booked failed: Boostapp rejected the saved login. ...
 FAILED: Even Yehuda workouts (the CrossFitEY WOD site): reading the WOD failed: CrossFitEY /week failed with HTTP 502
-FAILED: Garmin: reading the day's activities failed: unexpected error (GarminConnectConnectionError) (3 times this run)
 ```
-
-| System | Parts it can fail in |
-|---|---|
-| Garmin | logging in, reading the day's activities, writing the WOD into the activity, changing the activity type |
-| Arbox | logging in, reading the WOD, checking which class you booked, reading the name of the class you booked |
-| Even Yehuda workouts (the CrossFitEY WOD site) | reading the WOD |
-| Even Yehuda registration (the Boostapp booking app) | checking which class you booked, reading the name of the class you booked |
-| Strava | reading the day's activities, writing the WOD into the activity |
-| Booking check | finding the class you booked (no box said yes, or more than one did) |
-
-Exit code 2 means a login was rejected or expired (the line says how to log in again), 3 means the
-Strava login expires soon, and 4 means anything else. Lines carry no dates, names, tokens or workout
-text, and a library's own error message is never printed (only its type), because the logs are public.
 
 ## Requirements
 
@@ -272,7 +248,7 @@ Optional environment variables:
 | `SYNC_TIMEZONE` | `Asia/Jerusalem` | timezone used for "today" |
 | `SYNC_LOOKBACK_DAYS` | `5` | default number of days per run |
 | `SYNC_ACTIVITY_TYPES` | `hiit` | Garmin activity types that count as a class (cardio does not: it's kept for workouts outside the box) |
-| `SYNC_CLASS_TYPES` | `strongman\|סטרונגמן\|strength\|כוח=strength_training,mobility\|מוביליטי\|ניידות=mobility` | A booked class whose name contains one of the words (any case, spacing or punctuation) gets that Garmin activity type |
+| `SYNC_CLASS_TYPES` | `strongman\|סטרונגמן\|strength\|כוח=strength_training,mobility\|מוביליטי\|ניידות=mobility` | Words in a class name and the Garmin activity type they set |
 | `SYNC_FALLBACK_TITLE` | `CrossFit WOD` | title written to the activity |
 | `SYNC_PROJECT_URL` | this repo's URL | the link in the description footer (point it at your fork if you like) |
 | `ARBOX_BOXES_ID` | `23` | your home Arbox box id (used to check registration) |

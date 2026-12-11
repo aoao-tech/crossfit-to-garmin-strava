@@ -44,6 +44,17 @@ def booked_on(classes: Any, day: date) -> bool | None:
     return any(c.get("isClientRegistered") is True for c in on_day)
 
 
+def booked_class_name(classes: Any, day: date) -> str | None:
+    """The name of the one class you booked on `day`, or None (none, two, or no name)."""
+    wanted = day.isoformat()
+    booked = [c for c in (classes or []) if isinstance(c, dict) and c.get("startDate") == wanted
+              and c.get("isClientRegistered") is True]
+    if len(booked) != 1:
+        return None
+    name = booked[0].get("className")
+    return name.strip() if isinstance(name, str) and name.strip() else None
+
+
 def login_cookie(raw: str) -> str | None:
     """The `login_...=value` pair from a pasted cookie or Cookie header, else None."""
     text = raw.strip()
@@ -129,3 +140,10 @@ class BoostappClient:
         if day < today:
             return None
         return booked_on(self.classes(day), day)
+
+    def booked_class(self, day: date, today: date | None = None) -> str | None:
+        """The name of the class you booked on `day`. None for past days: the app has no history."""
+        today = today or datetime.now(config.TIMEZONE).date()
+        if day < today:
+            return None
+        return booked_class_name(self.classes(day), day)

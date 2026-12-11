@@ -1,8 +1,9 @@
-# Writes each day's WOD (from the right box) into that day's Garmin HIIT/indoor cardio activity, and Strava's copy of it.
+# Writes each day's WOD (from the right box) into that day's Garmin HIIT activity, and Strava's copy of it.
 # Triggered daily at 22:17 Israel time by an outside scheduler (see README); GitHub's own
 # schedule below is only a backup. Can also be started by hand.
 # Logs print counts only, never names, IDs, tokens or workout text.
-# A failed login fails the run, so GitHub emails the repository owner (Strava also fails a run a few days before its monthly login expires).
+# Anything that fails (a login, a request, a HIIT day with no booked class) fails the run with one line per problem
+# naming the system and the part, so GitHub emails the repository owner. Strava also fails a run a few days before its monthly login expires.
 name: sync
 
 on:
@@ -79,7 +80,7 @@ jobs:
           BOOSTAPP_SESSION: ${{ secrets.BOOSTAPP_SESSION }}
         run: |
           if [ -z "$BOOSTAPP_SESSION" ]; then
-            echo "No Boostapp login set; the second box's bookings can't be checked."
+            echo "No Boostapp login set; the second box's bookings can't be checked, so every HIIT day fails the run."
             exit 0
           fi
           umask 077

@@ -11,6 +11,7 @@ import click
 
 from arbox_sync import boostapp_client as boostapp_mod
 from arbox_sync import config
+from arbox_sync import problems as P
 from arbox_sync import strava_client as strava_mod
 from arbox_sync.arbox_client import ArboxAuthError, ArboxClient, load_token, save_token
 from arbox_sync.crossfitey_client import (
@@ -23,8 +24,25 @@ from arbox_sync.crossfitey_client import login as crossfitey_do_login
 from arbox_sync.garmin_client import GarminAuthError, GarminClient, interactive_login
 from arbox_sync.sync import Box, Outcome, StravaOutcome, run_sync
 
-EXIT_AUTH = 2
+EXIT_AUTH = 2  # a login was rejected, expired or isn't saved
 EXIT_RENEW = 3  # everything worked, but a login needs renewing soon (so GitHub emails you)
+# Something else failed: a request, a HIIT day with no booked class found, a missing class name.
+# Each failure is printed as its own line naming the system and the part that failed.
+EXIT_PROBLEM = 4
+EXIT_NO_CLASS = EXIT_PROBLEM
+
+
+def _fail_line(line: str, system: str) -> None:
+    """One failure, on stderr and (in GitHub Actions) as an error line GitHub puts in its email."""
+    click.echo(f"FAILED: {line}", err=True)
+    if P.in_github_actions():
+        click.echo(f"::error title={P._escape(system, prop=True)}::{P._escape(line)}")
+
+
+def _fail_now(system: str, part: str, exc: Exception) -> None:
+    what, _ = P.describe(exc)
+    _fail_line(P.Problem(system, part, what).line(), system)
+    sys.exit(EXIT_AUTH)
 
 
 def _today() -> date:
@@ -44,8 +62,7 @@ def _garmin() -> GarminClient:
     try:
         return GarminClient.from_tokens(config.garmin_token_path())
     except GarminAuthError as exc:
-        click.echo(f"ERROR: {exc}", err=True)
-        sys.exit(EXIT_AUTH)
+        _fail_now(P.GARMIN, "logging in", exc)
 
 
 @click.group()
@@ -61,8 +78,7 @@ def _arbox() -> ArboxClient:
     try:
         return ArboxClient(load_token())
     except ArboxAuthError as exc:
-        click.echo(f"ERROR: {exc}", err=True)
-        sys.exit(EXIT_AUTH)
+        _fail_now(P.ARBOX, "logging in", exc)
 
 
 def _crossfitey() -> CrossFitEyClient | None:
@@ -82,15 +98,20 @@ def _boostapp() -> boostapp_mod.BoostappClient | None:
 
 
 def _no_booking_check(_day: date) -> None:
-    return None  # "can't tell"
+    """The second box with no Boostapp login: its bookings can't be checked, which is a failure."""
+    raise boostapp_mod.BoostappAuthError(f"No Boostapp login is saved. {boostapp_mod.RELOGIN_HINT}")
 
 
 def _boxes(arbox_client, crossfitey_client, boostapp_client) -> tuple[Box, ...]:
     """The boxes you train at. To add a box: its WOD reader + booking check, one entry here."""
-    boxes = [Box("arbox", arbox_client.get_wod, arbox_client.is_registered)]
+    boxes = [Box("arbox", arbox_client.get_wod, arbox_client.is_registered, arbox_client.booked_class,
+                 wod_system=P.ARBOX, booking_system=P.ARBOX)]
     if crossfitey_client is not None:
         booked = boostapp_client.was_booked if boostapp_client is not None else _no_booking_check
-        boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked))
+        booked_class = boostapp_client.booked_class if boostapp_client is not None else None
+        why = "the app only answers for today and later"
+        boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked, booked_class,
+                         wod_system=P.EY_WORKOUTS, booking_system=P.EY_REGISTRATION, cant_tell_reason=why))
     return tuple(boxes)
 
 
@@ -103,19 +124,24 @@ def _strava() -> strava_mod.StravaClient | None:
 
 
 def _strava_followup(client: strava_mod.StravaClient | None, counts) -> int:
-    """Save a login Strava renewed; return a non-zero exit code when you need to act."""
+    """Save a login Strava renewed; return a non-zero exit code when you need to act.
+
+    A failed Strava login is already one of the run's problem lines; this only sets the exit code.
+    """
     if client is None:
         return 0
     if client.session_changed():
         strava_mod.save_session(client.current_cookies())
         click.echo("Strava renewed the login; saved.")
     if counts[StravaOutcome.AUTH_FAILED]:
-        click.echo(f"ERROR: Strava login expired or was rejected. {strava_mod.RELOGIN_HINT}", err=True)
         return EXIT_AUTH
     expiry = strava_mod.session_expiry(client.current_cookies())
     if strava_mod.renewal_due(expiry, datetime.now(timezone.utc), config.STRAVA_RENEW_WARN_DAYS):
-        click.echo(f"ACTION NEEDED: the Strava login expires on {expiry:%Y-%m-%d}. "
-                   f"Strava still works for now. {strava_mod.RELOGIN_HINT}", err=True)
+        line = (f"Strava: the login expires on {expiry:%Y-%m-%d}. Strava still works for now. "
+                f"{strava_mod.RELOGIN_HINT}")
+        click.echo(f"ACTION NEEDED: {line}", err=True)
+        if P.in_github_actions():
+            click.echo(f"::error title=Strava::{P._escape(line)}")
         return EXIT_RENEW
     return 0
 
@@ -126,29 +152,29 @@ def _strava_followup(client: strava_mod.StravaClient | None, counts) -> int:
               help="How many days to process, ending at --date.")
 @click.option("--apply", is_flag=True, help="Actually write to Garmin (and Strava). Without it, nothing changes.")
 def sync(day: date, days: int, apply: bool) -> None:
-    """Write each day's WOD into that day's Garmin (and Strava) HIIT/indoor cardio activity."""
+    """Write each day's WOD into that day's Garmin (and Strava) HIIT activity."""
     garmin_client, arbox_client = _garmin(), _arbox()
     crossfitey_client, boostapp_client, strava_client = _crossfitey(), _boostapp(), _strava()
     boxes = _boxes(arbox_client, crossfitey_client, boostapp_client)
+    problems = P.Problems()
     try:
         counts = run_sync(day, days=days, garmin=garmin_client, boxes=boxes, strava=strava_client,
-                          dry_run=not apply)
+                          dry_run=not apply, problems=problems)
     except (ArboxAuthError, GarminAuthError) as exc:
-        click.echo(f"ERROR: {exc}", err=True)
-        sys.exit(EXIT_AUTH)
+        _fail_now(P.ARBOX if isinstance(exc, ArboxAuthError) else P.GARMIN, "syncing", exc)
     if crossfitey_client is not None and crossfitey_client.session_changed():
         path = save_session(crossfitey_client.current_cookies())
         click.echo(f"CrossFitEY session refreshed, saved to {path}")
     summary = " ".join(f"{o.value}={counts[o]}" for o in (*Outcome, *StravaOutcome) if counts[o])
     click.echo(f"{'' if apply else 'DRY RUN (use --apply to write): '}{days} days: {summary}")
     if counts[Outcome.AMBIGUOUS]:
-        click.echo("WARNING: some days had two HIITs (or two indoor cardio) and were left unchanged.", err=True)
-    if counts[Outcome.NO_BOX]:
-        click.echo("NOTE: on some training days it wasn't clear which box you were at; nothing was written there.")
+        click.echo("WARNING: some days had two HIITs and were left unchanged.", err=True)
     code = _strava_followup(strava_client, counts)
-    if boostapp_client is not None and boostapp_client.auth_failed:
-        click.echo(f"ERROR: the Boostapp login was rejected. {boostapp_mod.RELOGIN_HINT}", err=True)
-        code = code or EXIT_AUTH
+    if problems:
+        click.echo(f"FAILED: {len(problems)} problem(s), in {', '.join(problems.systems())}:", err=True)
+        for problem, times in problems.items():
+            _fail_line(problem.line(times), problem.system)
+        code = code or (EXIT_AUTH if problems.login else EXIT_PROBLEM)
     if code:
         sys.exit(code)
 

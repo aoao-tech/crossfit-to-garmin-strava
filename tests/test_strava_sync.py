@@ -134,3 +134,10 @@ def test_strava_network_error_is_counted_and_garmin_continues():
 def test_strava_activity_with_the_old_marker_is_skipped():
     strava = FakeStrava([strava_act(name="CrossFit WOD", desc="w\n\n[arbox-sync]")])
     assert sync_strava_day(DAY, (garmin_act(),), strava, resolver(), dry_run=False) == StravaOutcome.SKIPPED
+
+
+def test_strava_gets_the_class_title_for_a_strongman_class_with_no_wod():
+    strava = FakeStrava([strava_act()])
+    wods = WodResolver((Box("arbox", lambda _day: None, lambda _day: True, lambda _day: "Strongman"),))
+    assert sync_strava_day(DAY, (garmin_act(),), strava, wods, dry_run=False) == StravaOutcome.UPDATED
+    assert strava.updates == [("99", "Strongman", config.SYNC_FOOTER)]

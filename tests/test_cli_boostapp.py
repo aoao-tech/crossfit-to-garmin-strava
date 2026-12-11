@@ -1,10 +1,13 @@
 import json
+
+import pytest
 from collections import Counter
 from datetime import date
 
 from click.testing import CliRunner
 
 from arbox_sync import cli
+from arbox_sync import problems as P
 from arbox_sync.boostapp_client import BoostappAuthError
 from arbox_sync.sync import Outcome
 
@@ -15,6 +18,9 @@ class FakeArbox:
 
     def is_registered(self, day):
         return True
+
+    def booked_class(self, day):
+        return None
 
 
 class FakeCrossFitEy:
@@ -39,6 +45,9 @@ class FakeBoostapp:
             raise self.raises
         return []
 
+    def booked_class(self, day):
+        return "Strongman"
+
 
 # --- the box list -------------------------------------------------------------
 
@@ -52,17 +61,25 @@ def test_second_box_uses_the_boostapp_booking_check():
     boxes = cli._boxes(FakeArbox(), FakeCrossFitEy(), boostapp)
     assert [b.name for b in boxes] == ["arbox", "even_yehuda"]
     assert boxes[1].was_booked(date(2026, 12, 6)) is True
+    assert boxes[1].booked_class(date(2026, 12, 6)) == "Strongman"
 
 
-def test_second_box_without_a_boostapp_login_cant_tell():
+def test_second_box_without_a_boostapp_login_is_a_failed_check():
     boxes = cli._boxes(FakeArbox(), FakeCrossFitEy(), None)
-    assert boxes[1].was_booked(date(2026, 12, 6)) is None
+    with pytest.raises(BoostappAuthError, match="No Boostapp login is saved"):
+        boxes[1].was_booked(date(2026, 12, 6))
+    assert boxes[1].booked_class is None
 
 
 # --- sync: alerts -------------------------------------------------------------
 
-def _patch_sync(monkeypatch, boostapp, counts):
-    monkeypatch.setattr(cli, "run_sync", lambda *a, **k: Counter(counts))
+def _patch_sync(monkeypatch, boostapp, counts, failures=()):
+    def fake_run(*_a, problems, **_k):
+        for system, part, exc in failures:
+            problems.failed(system, part, exc)
+        return Counter(counts)
+
+    monkeypatch.setattr(cli, "run_sync", fake_run)
     monkeypatch.setattr(cli, "_garmin", lambda: object())
     monkeypatch.setattr(cli, "_arbox", lambda: FakeArbox())
     monkeypatch.setattr(cli, "_crossfitey", lambda: FakeCrossFitEy())
@@ -71,18 +88,42 @@ def _patch_sync(monkeypatch, boostapp, counts):
 
 
 def test_rejected_boostapp_login_fails_the_run(monkeypatch):
-    _patch_sync(monkeypatch, FakeBoostapp(auth_failed=True), {Outcome.NO_BOX: 1})
+    rejected = BoostappAuthError("Boostapp rejected the saved login.")
+    _patch_sync(monkeypatch, FakeBoostapp(), {Outcome.NO_BOX: 1},
+                [(P.EY_REGISTRATION, "checking which class you booked", rejected)])
     result = CliRunner().invoke(cli.main, ["sync", "--apply"])
     assert result.exit_code == cli.EXIT_AUTH
-    assert "Boostapp login was rejected" in result.output
+    assert ("FAILED: Even Yehuda registration (the Boostapp booking app): checking which class you "
+            "booked failed: Boostapp rejected the saved login.") in result.output
 
 
 def test_unclear_box_days_are_reported(monkeypatch):
     _patch_sync(monkeypatch, FakeBoostapp(), {Outcome.NO_BOX: 1, Outcome.NO_TRAINING: 4})
+
+    def fake_run(*_a, problems, **_k):
+        problems.add("Booking check", "finding the class you booked",
+                     "Garmin has a HIIT, but no booked class was found")
+        return Counter({Outcome.NO_BOX: 1, Outcome.NO_TRAINING: 4})
+
+    monkeypatch.setattr(cli, "run_sync", fake_run)
     result = CliRunner().invoke(cli.main, ["sync"])
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == cli.EXIT_NO_CLASS, result.output
     assert "no_box=1" in result.output
-    assert "wasn't clear which box" in result.output
+    assert "FAILED: Booking check: finding the class you booked failed" in result.output
+
+
+def test_each_problem_is_a_github_error_line(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    _patch_sync(monkeypatch, FakeBoostapp(), {Outcome.ERROR: 2},
+                [(P.EY_WORKOUTS, "reading the WOD", RuntimeError("CrossFitEY /week failed with HTTP 500")),
+                 (P.GARMIN, "reading the day's activities", ConnectionError("secret-ish detail"))])
+    result = CliRunner().invoke(cli.main, ["sync", "--apply"])
+    assert result.exit_code == cli.EXIT_PROBLEM
+    assert ("::error title=Even Yehuda workouts (the CrossFitEY WOD site)::Even Yehuda workouts (the "
+            "CrossFitEY WOD site): reading the WOD failed: CrossFitEY /week failed with HTTP 500") in result.output
+    assert "::error title=Garmin::Garmin: reading the day's activities failed: unexpected error (ConnectionError)" \
+        in result.output
+    assert "secret-ish" not in result.output
 
 
 # --- boostapp booked ------------------------------------------------------------

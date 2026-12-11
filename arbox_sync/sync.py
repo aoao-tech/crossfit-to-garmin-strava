@@ -9,6 +9,7 @@ Rules (pure functions, tested without network):
 - The class you booked decides the activity type (config.CLASS_NAME_TYPES): a Strongman class
   becomes Strength Training, a Mobility class becomes Mobility, and gets the class name as its
   title. Any other class, or a class whose name isn't known, stays HIIT with the usual title.
+  A Strongman or Mobility class still gets its type and title when the box posted no WOD for it.
 - An activity already carrying the sync marker, or one the user renamed or described by hand,
   is never touched (idempotent, never overwrites manual edits).
 - The day's WOD is resolved once and written to every destination (Garmin, and Strava when
@@ -106,11 +107,16 @@ def class_type(class_name: str | None) -> str | None:
     return None
 
 
-def build_update(activity: Activity, wod: Wod, class_name: str | None = None) -> Update | None:
+def build_update(activity: Activity, wod: Wod | None, class_name: str | None = None) -> Update | None:
+    """The change to make, or None. With no WOD, only a class with its own type is changed."""
     if has_sync_marker(activity.description) or not is_untouched(activity):
         return None
-    description = f"{wod.text}\n\n{config.SYNC_FOOTER}"
     type_key = class_type(class_name)
+    if wod is None:
+        if type_key is None or type_key == activity.type_key:
+            return None
+        return Update(activity.activity_id, class_name.strip(), config.SYNC_FOOTER, type_key)
+    description = f"{wod.text}\n\n{config.SYNC_FOOTER}"
     if type_key is None or type_key == activity.type_key:
         return Update(activity.activity_id, wod.title, description)
     return Update(activity.activity_id, class_name.strip(), description, type_key)
@@ -240,7 +246,7 @@ def resolve(day: date, boxes: Sequence[Box], problems: P.Problems | None = None)
     except Exception as exc:  # recorded, and the next day still runs
         problems.failed(box.wods_from, "reading the WOD", exc)
         return Resolved(box, None, wod_failed=True)
-    return Resolved(box, wod, _class_name(box, day, problems) if wod is not None else None)
+    return Resolved(box, wod, _class_name(box, day, problems))
 
 
 class WodResolver:
@@ -275,10 +281,10 @@ def sync_day(day: date, garmin: Any, boxes: Sequence[Box], *, dry_run: bool,
     wod = resolved.wod
     if resolved.wod_failed:
         return Outcome.ERROR
-    if wod is None:
+    update = build_update(activity, wod, resolved.class_name)
+    if update is None:  # no WOD, and a class that keeps HIIT
         logger.debug("%s: training found but no WOD available for that day", day)
         return Outcome.NO_WOD
-    update = build_update(activity, wod, resolved.class_name)
     if dry_run:
         logger.debug("%s: would set title %r, a %d-char description and type %s", day, update.name,
                      len(update.description), update.type_key or "unchanged")
@@ -319,15 +325,15 @@ def sync_strava_day(day: date, activities: tuple[Activity, ...], strava: Any, wo
         return StravaOutcome.SKIPPED
     resolved = wods.get(day)
     wod = resolved.wod
-    if wod is None:
+    if wod is None and not class_type(resolved.class_name):
         return StravaOutcome.NO_WOD
     if dry_run:
         logger.debug("%s: would update the Strava activity too", day)
         return StravaOutcome.WOULD_UPDATE
     # Same title as on Garmin. Strava's sport type is left as it is.
     title = resolved.class_name.strip() if class_type(resolved.class_name) else wod.title
-    _doing("writing the WOD into the activity", strava.update_activity, match, name=title,
-           description=f"{wod.text}\n\n{config.SYNC_FOOTER}")
+    text = f"{wod.text}\n\n{config.SYNC_FOOTER}" if wod is not None else config.SYNC_FOOTER
+    _doing("writing the WOD into the activity", strava.update_activity, match, name=title, description=text)
     return StravaOutcome.UPDATED
 
 

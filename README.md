@@ -47,6 +47,9 @@ box (same day only, it has no history). The type changes in the same call that w
 on an activity the sync hasn't touched yet. Strava's copy gets the same title, its sport type stays as
 it is.
 
+If the box posted no WOD for a Strongman or Mobility class, the activity still gets its type and the
+class name as its title, with no workout text. Any other class with no WOD is left as it is.
+
 ## Two boxes
 
 You might train at two different boxes, each with its own daily workout — say your home box on

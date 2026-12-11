@@ -179,3 +179,30 @@ def test_garmin_unknown_type_still_writes_the_wod():
     api = FakeApi()
     GarminClient(api).update_activity(1, name="Mobility", description="d", type_key="no_such_type")
     assert api.sent == [(1, {"activityName": "Mobility", "description": "d"})]
+
+
+# --- a class with its own type but no WOD posted ------------------------------------
+
+def test_mobility_without_a_wod_still_gets_its_type_and_title():
+    update = build_update(act(), None, "Core Mobility")
+    assert (update.name, update.type_key) == ("Core Mobility", "mobility")
+    assert update.description == config.SYNC_FOOTER  # the marker: never touched again
+
+
+def test_regular_class_without_a_wod_is_left_alone():
+    assert build_update(act(), None, "CrossFit") is None
+    assert build_update(act(), None, None) is None
+
+
+def test_sync_sets_the_type_of_a_mobility_class_with_no_wod():
+    garmin = FakeGarmin((act(),))
+    boxes = (Box("arbox", lambda _day: None, lambda _day: True, lambda _day: "Core Mobility"),)
+    assert sync_day(DAY, garmin, boxes, dry_run=False) == Outcome.UPDATED
+    assert garmin.updates == [(1, "Core Mobility", "mobility")]
+
+
+def test_sync_with_no_wod_and_a_regular_class_writes_nothing():
+    garmin = FakeGarmin((act(),))
+    boxes = (Box("arbox", lambda _day: None, lambda _day: True, lambda _day: "CrossFit"),)
+    assert sync_day(DAY, garmin, boxes, dry_run=False) == Outcome.NO_WOD
+    assert garmin.updates == []

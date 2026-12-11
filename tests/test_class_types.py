@@ -260,10 +260,10 @@ def test_one_typo_in_a_long_keyword_still_matches():
 
 
 def test_ordinary_crossfit_class_names_never_match():
-    for name in ("CrossFit", "WOD", "Open Gym", "Weightlifting", "Gymnastics", "Endurance", "Hyrox",
-                 "Olympic Lifting", "Foundations", "Barbell Club", "Metcon", "Engine", "Bootcamp",
+    for name in ("CrossFit", "WOD", "Open Gym", "Gymnastics", "Endurance", "Hyrox",
+                 "Foundations", "Barbell Club", "Metcon", "Engine", "Bootcamp",
                  "Functional", "Community WOD", "Competition Class", "Kids", "Teens",
-                 "קרוספיט", "אולימפי", "ג'ימנסטיקס", "סיבולת", "אופן בוקס", "מתחילים"):
+                 "קרוספיט", "ג'ימנסטיקס", "סיבולת", "אופן בוקס", "מתחילים"):
         assert class_type(name) is None, name
 
 
@@ -274,6 +274,12 @@ def test_flexibility_is_mobility():
 
 def test_strength_is_strength_training():
     for name in ("Strength & Metcon", "Strength", "אימון כוח"):
+        assert class_type(name) == "strength_training", name
+
+
+def test_weightlifting_and_powerlifting_are_strength_training():
+    for name in ("Weightlifting", "Weight Lifting", "Olympic Lifting", "Powerlifting", "Power Lifting",
+                 "אולימפי", "הרמת משקולות", "הרמה אולימפית"):
         assert class_type(name) == "strength_training", name
 
 

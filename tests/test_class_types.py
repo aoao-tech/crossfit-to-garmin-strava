@@ -275,3 +275,8 @@ def test_flexibility_is_mobility():
 def test_strength_is_strength_training():
     for name in ("Strength & Metcon", "Strength", "אימון כוח"):
         assert class_type(name) == "strength_training", name
+
+
+def test_stretching_is_mobility():
+    for name in ("Stretch", "Stretching", "מתיחות", "מתיחה וליבה"):
+        assert class_type(name) == "mobility", name

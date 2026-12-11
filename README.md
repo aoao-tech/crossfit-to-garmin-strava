@@ -61,7 +61,7 @@ every box "did you book here?" and each answers yes, no, or "can't tell":
 | Answers | What happens |
 |---|---|
 | One box says yes | That box's WOD is written. |
-| No box says yes | Nothing is written (counted as `no_box`). |
+| No box says yes | Nothing is written (counted as `no_box`), and the run fails so GitHub emails you: HIIT is only recorded for CrossFit, so this usually means a login expired. |
 
 It never guesses: a booking check that fails counts as "can't tell", never as "no".
 

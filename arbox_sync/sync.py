@@ -176,10 +176,14 @@ def _class_name(box: Box, day: date) -> str | None:
     if box.booked_class is None:
         return None
     try:
-        return box.booked_class(day)
+        name = box.booked_class(day)
     except Exception as exc:  # any failure, incl. auth: never guess from it
-        logger.debug("%s: %s class name lookup failed (%s)", day, box.name, type(exc).__name__)
+        logger.warning("Couldn't read the booked class name at %s (%s); the class stays HIIT. "
+                       "A login may have expired.", box.name, type(exc).__name__)
         return None
+    if not name:
+        logger.warning("No booked class name found at %s for a training day; the class stays HIIT.", box.name)
+    return name
 
 
 def resolve(day: date, boxes: Sequence[Box]) -> Resolved:

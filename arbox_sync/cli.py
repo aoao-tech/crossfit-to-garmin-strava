@@ -25,6 +25,9 @@ from arbox_sync.sync import Box, Outcome, StravaOutcome, run_sync
 
 EXIT_AUTH = 2
 EXIT_RENEW = 3  # everything worked, but a login needs renewing soon (so GitHub emails you)
+# A HIIT day matched no booked class at any box. HIIT is only recorded for CrossFit classes, so
+# this almost always means a login expired or a box app changed. Fails the run so GitHub emails you.
+EXIT_NO_CLASS = 4
 
 
 def _today() -> date:
@@ -144,12 +147,15 @@ def sync(day: date, days: int, apply: bool) -> None:
     click.echo(f"{'' if apply else 'DRY RUN (use --apply to write): '}{days} days: {summary}")
     if counts[Outcome.AMBIGUOUS]:
         click.echo("WARNING: some days had two HIITs and were left unchanged.", err=True)
-    if counts[Outcome.NO_BOX]:
-        click.echo("NOTE: on some training days it wasn't clear which box you were at; nothing was written there.")
     code = _strava_followup(strava_client, counts)
     if boostapp_client is not None and boostapp_client.auth_failed:
         click.echo(f"ERROR: the Boostapp login was rejected. {boostapp_mod.RELOGIN_HINT}", err=True)
         code = code or EXIT_AUTH
+    if counts[Outcome.NO_BOX]:
+        click.echo("ERROR: on some HIIT days no booked class was found at any box, so nothing was written "
+                   "there. HIIT is only recorded for CrossFit, so a login most likely expired: check the "
+                   "Arbox and Boostapp logins.", err=True)
+        code = code or EXIT_NO_CLASS
     if code:
         sys.exit(code)
 

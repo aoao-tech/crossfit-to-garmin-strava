@@ -88,9 +88,9 @@ def test_rejected_boostapp_login_fails_the_run(monkeypatch):
 def test_unclear_box_days_are_reported(monkeypatch):
     _patch_sync(monkeypatch, FakeBoostapp(), {Outcome.NO_BOX: 1, Outcome.NO_TRAINING: 4})
     result = CliRunner().invoke(cli.main, ["sync"])
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == cli.EXIT_NO_CLASS, result.output
     assert "no_box=1" in result.output
-    assert "wasn't clear which box" in result.output
+    assert "a login most likely expired" in result.output
 
 
 # --- boostapp booked ------------------------------------------------------------

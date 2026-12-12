@@ -1,0 +1,31 @@
+# TEMPORARY experiment for Sat 2026-12-12 only: when does the Even Yehuda booking app stop listing
+# that day's classes? Read only. Writes nothing anywhere and never fails the run (no emails).
+# Started once by cron-job.org at 21:45 Israel time, like the main sync. Delete this file after.
+name: boostapp probe (Dec 12)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install --quiet .
+      - name: Check whether Dec 12 classes are still listed
+        continue-on-error: true
+        env:
+          BOOSTAPP_SESSION: ${{ secrets.BOOSTAPP_SESSION }}
+        run: |
+          umask 077
+          printf '%s' "$BOOSTAPP_SESSION" > "$RUNNER_TEMP/boostapp_session.json"
+          BOOSTAPP_SESSION_PATH="$RUNNER_TEMP/boostapp_session.json" python tools/boostapp_probe.py 2026-12-12 || true
+          rm -f "$RUNNER_TEMP/boostapp_session.json"

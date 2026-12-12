@@ -30,6 +30,12 @@ CROSSFITEY_SESSION_FILENAME = "crossfitey_session.json"
 BOOSTAPP_BASE = os.getenv("BOOSTAPP_BASE", "https://app.boostapp.co.il")
 BOOSTAPP_COOKIE_DOMAIN = "app.boostapp.co.il"
 BOOSTAPP_SESSION_FILENAME = "boostapp_session.json"
+# The app drops a day's classes once its last class is over, before the night's sync. So your
+# registration is saved earlier in the evening (`boostapp save`) and the sync reads it from there.
+# A save before this hour (Israel time) is skipped: you may still register later that day.
+BOOSTAPP_SAVE_FROM_HOUR = int(os.getenv("BOOSTAPP_SAVE_FROM_HOUR", "19"))
+BOOSTAPP_BOOKINGS_FILENAME = "boostapp_bookings.json"
+BOOSTAPP_BOOKINGS_KEEP_DAYS = 10  # longer than the sync's look-back
 
 # Optional extra destination: Strava, through the same calls the strava.com website makes
 # (the mobile API requires app attestation). Login is a browser session cookie.
@@ -121,6 +127,14 @@ def crossfitey_session_path() -> Path:
     if override:
         return Path(override).expanduser()
     return Path.home() / ".garmin-to-arbox" / CROSSFITEY_SESSION_FILENAME
+
+
+def boostapp_bookings_path() -> Path:
+    """Where saved registrations are kept. CI uses BOOSTAPP_BOOKINGS_PATH."""
+    override = os.getenv("BOOSTAPP_BOOKINGS_PATH")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".garmin-to-arbox" / BOOSTAPP_BOOKINGS_FILENAME
 
 
 def boostapp_session_path() -> Path:

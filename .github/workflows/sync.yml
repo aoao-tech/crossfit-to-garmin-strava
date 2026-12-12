@@ -86,6 +86,15 @@ jobs:
           umask 077
           printf '%s' "$BOOSTAPP_SESSION" > "$RUNNER_TEMP/boostapp_session.json"
 
+      - name: Restore saved Even Yehuda registrations from secret (optional)
+        env:
+          BOOSTAPP_BOOKINGS: ${{ secrets.BOOSTAPP_BOOKINGS }}
+        run: |
+          # Saved at 19:00 by the save-registration workflow, because the app drops the day before this run.
+          [ -n "$BOOSTAPP_BOOKINGS" ] || exit 0
+          umask 077
+          printf '%s' "$BOOSTAPP_BOOKINGS" > "$RUNNER_TEMP/boostapp_bookings.json"
+
       - name: Restore Strava session from secret (optional)
         env:
           STRAVA_SESSION: ${{ secrets.STRAVA_SESSION }}
@@ -106,6 +115,8 @@ jobs:
           CROSSFITEY_SESSION_PATH: ${{ runner.temp }}/crossfitey_session.json
           # Optional booking check for the second box. Absent file = its bookings can't be checked.
           BOOSTAPP_SESSION_PATH: ${{ runner.temp }}/boostapp_session.json
+          # Registrations saved earlier in the evening, used once the app no longer lists the day.
+          BOOSTAPP_BOOKINGS_PATH: ${{ runner.temp }}/boostapp_bookings.json
           # Optional extra destination. The file is absent when the secret is unset: Strava is skipped.
           STRAVA_SESSION_PATH: ${{ runner.temp }}/strava_session.json
           INPUT_DATE: ${{ inputs.date }}
@@ -195,4 +206,4 @@ jobs:
 
       - name: Remove token files
         if: always()
-        run: rm -f "$RUNNER_TEMP/garmin_tokens.json" "$RUNNER_TEMP/crossfitey_session.json" "$RUNNER_TEMP/boostapp_session.json" "$RUNNER_TEMP/strava_session.json"
+        run: rm -f "$RUNNER_TEMP/garmin_tokens.json" "$RUNNER_TEMP/crossfitey_session.json" "$RUNNER_TEMP/boostapp_session.json" "$RUNNER_TEMP/boostapp_bookings.json" "$RUNNER_TEMP/strava_session.json"

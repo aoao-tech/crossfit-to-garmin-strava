@@ -1,0 +1,85 @@
+# Saves today's registration in the Even Yehuda booking app (Boostapp) into the BOOSTAPP_BOOKINGS secret.
+# The app drops a day's classes once its last class is over, before the 22:17 sync. The sync then reads
+# the saved registration. Only the booking app is read: no Arbox, Garmin or Strava.
+# Started at 19:00 Israel time by cron-job.org (see README). The command skips a run before 19:00.
+# Logs never say whether you booked or which class.
+name: save-registration
+
+on:
+  schedule:
+    # BACKUP only, and a second look half an hour after the main 19:00 run. 17:31 UTC = 19:31 Israel in
+    # winter (20:31 in summer). A run that GitHub starts late, after the app dropped the day, saves nothing
+    # and keeps the earlier save. A run after midnight is skipped (before 19:00).
+    - cron: "31 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: save-registration
+  cancel-in-progress: false
+
+jobs:
+  save:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install
+        run: pip install --quiet .
+
+      - name: Restore Boostapp login and saved registrations from secrets
+        env:
+          BOOSTAPP_SESSION: ${{ secrets.BOOSTAPP_SESSION }}
+          BOOSTAPP_BOOKINGS: ${{ secrets.BOOSTAPP_BOOKINGS }}
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
+        run: |
+          if [ -z "$BOOSTAPP_SESSION" ]; then
+            echo "::error title=Even Yehuda registration (the Boostapp booking app)::BOOSTAPP_SESSION secret is not set. Run 'boostapp login' on your computer and add it."
+            exit 1
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::SECRETS_PAT is not set, so the registration can't be saved for the night's sync."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$BOOSTAPP_SESSION" > "$RUNNER_TEMP/boostapp_session.json"
+          if [ -n "$BOOSTAPP_BOOKINGS" ]; then
+            printf '%s' "$BOOSTAPP_BOOKINGS" > "$RUNNER_TEMP/boostapp_bookings.json"
+          else
+            printf '{}' > "$RUNNER_TEMP/boostapp_bookings.json"
+          fi
+          sha256sum "$RUNNER_TEMP/boostapp_bookings.json" | cut -d' ' -f1 > "$RUNNER_TEMP/bookings.sha"
+
+      - name: Save today's registration
+        env:
+          BOOSTAPP_SESSION_PATH: ${{ runner.temp }}/boostapp_session.json
+          BOOSTAPP_BOOKINGS_PATH: ${{ runner.temp }}/boostapp_bookings.json
+        run: python -m arbox_sync boostapp save
+
+      - name: Store it in the secret
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
+        run: |
+          f="$RUNNER_TEMP/boostapp_bookings.json"
+          if [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$RUNNER_TEMP/bookings.sha")" ]; then
+            echo "Nothing new to store."
+            exit 0
+          fi
+          if gh secret set BOOSTAPP_BOOKINGS --repo "$GITHUB_REPOSITORY" < "$f"; then
+            echo "Stored."
+          else
+            echo "::error::Could not store the registration in the BOOSTAPP_BOOKINGS secret (check SECRETS_PAT)."
+            exit 1
+          fi
+        shell: bash
+
+      - name: Remove login files
+        if: always()
+        run: rm -f "$RUNNER_TEMP/boostapp_session.json" "$RUNNER_TEMP/boostapp_bookings.json"

@@ -168,6 +168,9 @@ class Box:
     booking_system: str = ""
     # Why the booking check may answer "can't tell" without failing.
     cant_tell_reason: str = ""
+    # The booking check can't answer for days before today. Such a day is skipped without failing:
+    # the run on the day itself already reported it.
+    no_past_answers: bool = False
 
     @property
     def wods_from(self) -> str:
@@ -184,6 +187,10 @@ DEFAULT_BOX: Box | None = None
 
 
 _FAILED = "failed"
+
+
+def _today() -> date:
+    return datetime.now(config.TIMEZONE).date()
 
 
 def _booked(box: Box, day: date, problems: P.Problems) -> bool | None | str:
@@ -227,6 +234,11 @@ def pick_box(day: date, boxes: Sequence[Box], problems: P.Problems | None = None
         problems.add("Booking check", "choosing the box",
                      f"Garmin has a HIIT, but a class was booked at more than one box ({found}). "
                      "Nothing was written for that day")
+        return None
+    if (day < _today() and not any(answer == _FAILED for _, answer in answers)
+            and all(box.no_past_answers for box, answer in answers if answer is None)
+            and any(answer is None for _, answer in answers)):
+        logger.debug("%s: no booking found and the day is past what some box can answer; skipped", day)
         return None
     if any(answer is None or answer == _FAILED for _, answer in answers):
         logger.debug("%s: no booking found and some box can't tell; writing nothing", day)

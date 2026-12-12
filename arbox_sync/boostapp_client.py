@@ -2,8 +2,10 @@
 
 Some boxes take bookings in a Boostapp app, which is a thin shell around the
 app.boostapp.co.il website. One call lists the box's classes from today onward, each with
-`isClientRegistered`. Classes that are over drop off that list, so for a past day the answer
-is "can't tell" (None), never "not booked".
+`isClientRegistered`. A day drops off that list once its last class is over, which is before the night's sync.
+So your registration is saved earlier in the evening (`boostapp save`, a small JSON of
+{date: {"booked": true/false, "class": name}}) and read from there once the app no longer lists
+the day. With nothing saved, a day the app doesn't list is "can't tell" (None), never "not booked".
 
 Login is by SMS code in the app. It sets a long-lived `login_...` cookie (about a year), and
 that cookie alone is all a script needs. It is kept together with the box's code as JSON:
@@ -14,7 +16,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -53,6 +55,67 @@ def booked_class_name(classes: Any, day: date) -> str | None:
         return None
     name = booked[0].get("className")
     return name.strip() if isinstance(name, str) and name.strip() else None
+
+
+def day_answer(classes: Any, day: date) -> dict | None:
+    """What to save for `day`: {"booked": bool, "class": name or None}, or None if the day isn't listed."""
+    booked = booked_on(classes, day)
+    if booked is None:
+        return None
+    return {"booked": booked, "class": booked_class_name(classes, day) if booked else None}
+
+
+def record_day(saved: dict, classes: Any, day: date, keep_days: int | None = None) -> dict:
+    """`saved` with `day`'s answer added (when the app lists the day) and old days dropped."""
+    keep_days = config.BOOSTAPP_BOOKINGS_KEEP_DAYS if keep_days is None else keep_days
+    out = dict(saved)
+    answer = day_answer(classes, day)
+    if answer is not None:
+        out[day.isoformat()] = answer
+    oldest = (day - timedelta(days=keep_days)).isoformat()
+    return {k: v for k, v in sorted(out.items()) if k >= oldest}
+
+
+def _valid_answer(value: Any) -> bool:
+    return (isinstance(value, dict) and isinstance(value.get("booked"), bool)
+            and (value.get("class") is None or isinstance(value.get("class"), str)))
+
+
+def parse_bookings(text: str) -> dict:
+    """Saved registrations, keeping only well-formed days. Anything unreadable counts as nothing saved."""
+    try:
+        data = json.loads(text)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    out = {}
+    for key, value in data.items():
+        try:
+            date.fromisoformat(key)
+        except (TypeError, ValueError):
+            continue
+        if _valid_answer(value):
+            out[key] = {"booked": value["booked"], "class": value.get("class")}
+    return out
+
+
+def load_bookings(path: Path | None = None) -> dict:
+    booking_file = Path(path or config.boostapp_bookings_path())
+    if not booking_file.is_file():
+        return {}
+    return parse_bookings(booking_file.read_text(encoding="utf-8"))
+
+
+def save_bookings(saved: dict, path: Path | None = None) -> Path:
+    booking_file = Path(path or config.boostapp_bookings_path())
+    booking_file.parent.mkdir(parents=True, exist_ok=True)
+    booking_file.write_text(json.dumps(saved, ensure_ascii=False, sort_keys=True), encoding="utf-8")
+    try:
+        booking_file.chmod(0o600)
+    except OSError:
+        pass
+    return booking_file
 
 
 def login_cookie(raw: str) -> str | None:
@@ -103,12 +166,13 @@ def save_session(session: dict[str, str], path: Path | None = None) -> Path:
 
 
 class BoostappClient:
-    def __init__(self, session: dict[str, str], http: Any = None) -> None:
+    def __init__(self, session: dict[str, str], http: Any = None, saved: dict | None = None) -> None:
         self._http = http or requests.Session()
         self._http.headers["user-agent"] = _USER_AGENT
         name, _, value = session["cookie"].partition("=")
         self._http.cookies.set(name, value, domain=config.BOOSTAPP_COOKIE_DOMAIN, path="/")
         self._box = session["box"]
+        self._saved = saved or {}  # registrations saved earlier, used once the app drops a day
         self.auth_failed = False
 
     def classes(self, day: date) -> list[dict]:
@@ -135,15 +199,22 @@ class BoostappClient:
         return list(data.get("classes") or []) if isinstance(data, dict) else []
 
     def was_booked(self, day: date, today: date | None = None) -> bool | None:
-        """Booked a class on `day`? None (can't tell) for past days: the app has no history."""
+        """Booked a class on `day`? The app's answer while it lists the day, then the saved one.
+        None (can't tell) when neither has the day."""
         today = today or datetime.now(config.TIMEZONE).date()
-        if day < today:
-            return None
-        return booked_on(self.classes(day), day)
+        if day >= today:
+            live = booked_on(self.classes(day), day)
+            if live is not None:
+                return live
+        saved = self._saved.get(day.isoformat())
+        return saved["booked"] if saved else None
 
     def booked_class(self, day: date, today: date | None = None) -> str | None:
-        """The name of the class you booked on `day`. None for past days: the app has no history."""
+        """The name of the class you booked on `day`: from the app while it lists the day, then the saved one."""
         today = today or datetime.now(config.TIMEZONE).date()
-        if day < today:
-            return None
-        return booked_class_name(self.classes(day), day)
+        if day >= today:
+            classes = self.classes(day)
+            if booked_on(classes, day) is not None:
+                return booked_class_name(classes, day)
+        saved = self._saved.get(day.isoformat())
+        return saved["class"] if saved else None

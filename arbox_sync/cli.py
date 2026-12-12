@@ -92,7 +92,7 @@ def _crossfitey() -> CrossFitEyClient | None:
 def _boostapp() -> boostapp_mod.BoostappClient | None:
     """The Boostapp booking check (Even Yehuda) if a login is configured, else None."""
     try:
-        return boostapp_mod.BoostappClient(boostapp_mod.load_session())
+        return boostapp_mod.BoostappClient(boostapp_mod.load_session(), saved=boostapp_mod.load_bookings())
     except boostapp_mod.BoostappAuthError:
         return None
 
@@ -109,7 +109,7 @@ def _boxes(arbox_client, crossfitey_client, boostapp_client) -> tuple[Box, ...]:
     if crossfitey_client is not None:
         booked = boostapp_client.was_booked if boostapp_client is not None else _no_booking_check
         booked_class = boostapp_client.booked_class if boostapp_client is not None else None
-        why = "the app only answers for today and later"
+        why = "the app no longer lists that day and no registration was saved for it"
         boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked, booked_class,
                          wod_system=P.EY_WORKOUTS, booking_system=P.EY_REGISTRATION, cant_tell_reason=why,
                          no_past_answers=True))
@@ -290,6 +290,38 @@ def boostapp_booked(day: date) -> None:
         click.echo(f"ERROR: {exc}", err=True)
         sys.exit(EXIT_AUTH)
     click.echo(json.dumps({"date": day.isoformat(), "booked": answer}))
+
+
+@boostapp.command(name="save")
+def boostapp_save() -> None:
+    """Save today's registration, so the night's sync still finds it after the app drops the day.
+
+    Run in the evening (from BOOSTAPP_SAVE_FROM_HOUR, 19:00): earlier you may still register.
+    Prints no class names and no booking details.
+    """
+    now = datetime.now(config.TIMEZONE)
+    if now.hour < config.BOOSTAPP_SAVE_FROM_HOUR:
+        click.echo(f"Too early to save ({now:%H:%M}, saves start at {config.BOOSTAPP_SAVE_FROM_HOUR}:00). Nothing saved.")
+        return
+    try:
+        client = boostapp_mod.BoostappClient(boostapp_mod.load_session())
+        classes = client.classes(now.date())
+    except boostapp_mod.BoostappAuthError as exc:
+        _fail_now(P.EY_REGISTRATION, "saving today's registration", exc)
+    except RuntimeError as exc:
+        what, _ = P.describe(exc)
+        _fail_line(P.Problem(P.EY_REGISTRATION, "saving today's registration", what).line(), P.EY_REGISTRATION)
+        sys.exit(EXIT_PROBLEM)
+    saved = boostapp_mod.load_bookings()
+    updated = boostapp_mod.record_day(saved, classes, now.date())
+    if boostapp_mod.day_answer(classes, now.date()) is None:
+        click.echo("The app lists no classes today, so there was nothing to save.")
+    elif saved.get(now.date().isoformat()) == updated.get(now.date().isoformat()):
+        click.echo("Today's registration was already saved.")
+    else:
+        click.echo("Saved today's registration.")
+    if updated != saved:
+        boostapp_mod.save_bookings(updated)
 
 
 @main.group()

@@ -225,6 +225,12 @@ To set it up for your own copy:
 3. Press **Test run** (use a normal browser; its anti-bot check can fail in embedded ones). **204** means it worked,
    and a new run appears in the Actions tab.
 
+**Saving the second box's registration at 19:00.** The Even Yehuda booking app drops a day once its last class is
+over, before the 22:17 sync. So a second, small workflow, `save-registration`, reads only that app at 19:00 and keeps
+your registration for the day in the `BOOSTAPP_BOOKINGS` secret, where the sync finds it. It needs its own
+cron-job.org job: same as above, with `save-registration.yml` in the URL and the schedule `0 19 * * *`. GitHub's own
+schedule runs it again at about 19:30 as a backup. A save before 19:00 is skipped, because you may still register.
+
 The workflow needs these secrets:
 
 | Secret | What it is |
@@ -233,6 +239,7 @@ The workflow needs these secrets:
 | `ARBOX_TOKEN` | the Arbox login token created by `arbox login` |
 | `CROSSFITEY_SESSION` | optional: the second box's session created by `crossfitey login`, only if you use one |
 | `BOOSTAPP_SESSION` | optional: the second box's booking login saved by `boostapp login` (renew yearly) |
+| `BOOSTAPP_BOOKINGS` | created by the `save-registration` workflow: your registration at the second box for the last few days |
 | `STRAVA_SESSION` | optional: the Strava "Remember me" login saved by `strava login`, only for Strava (renew monthly) |
 | `SECRETS_PAT` | a fine-grained GitHub token, limited to this repository with Secrets read/write, so the workflow can save logins that get refreshed |
 

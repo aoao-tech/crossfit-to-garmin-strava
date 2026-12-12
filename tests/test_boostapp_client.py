@@ -185,3 +185,100 @@ def test_save_still_works_when_permissions_cant_be_set(tmp_path, monkeypatch):
     monkeypatch.delenv("BOOSTAPP_SESSION", raising=False)
     path = save_session(SESSION, tmp_path / "s.json")
     assert load_session(path) == SESSION
+
+
+# --- saved registrations ----------------------------------------------------------
+
+from arbox_sync.boostapp_client import day_answer, load_bookings, parse_bookings, record_day, save_bookings
+
+
+def named(day="2026-12-06", name="Strongman", registered=True):
+    return {**cls(day=day, time="20:00:00", registered=registered), "className": name}
+
+
+def test_day_answer_saves_booked_and_the_class_name():
+    assert day_answer([cls(), named()], TODAY) == {"booked": True, "class": "Strongman"}
+    assert day_answer([cls(), named(registered=False)], TODAY) == {"booked": False, "class": None}
+    assert day_answer([cls(day="2026-12-07")], TODAY) is None
+
+
+def test_record_day_keeps_earlier_days_and_drops_old_ones():
+    saved = {"2026-11-20": {"booked": True, "class": None}, "2026-12-05": {"booked": False, "class": None}}
+    out = record_day(saved, [named()], TODAY, keep_days=10)
+    assert out == {"2026-12-05": {"booked": False, "class": None},
+                   "2026-12-06": {"booked": True, "class": "Strongman"}}
+
+
+def test_a_day_the_app_no_longer_lists_keeps_the_earlier_save():
+    saved = {"2026-12-06": {"booked": True, "class": "Strongman"}}
+    assert record_day(saved, [], TODAY) == saved
+
+
+def test_parse_bookings_keeps_only_well_formed_days():
+    text = json.dumps({"2026-12-06": {"booked": True, "class": "Mobility"}, "not-a-date": {"booked": True},
+                       "2026-12-05": {"booked": "yes"}, "2026-12-04": {"booked": False}})
+    assert parse_bookings(text) == {"2026-12-06": {"booked": True, "class": "Mobility"},
+                                    "2026-12-04": {"booked": False, "class": None}}
+    assert parse_bookings("") == {} and parse_bookings("[]") == {}
+
+
+def test_bookings_round_trip_in_hebrew(tmp_path):
+    saved = {"2026-12-06": {"booked": True, "class": "מוביליטי"}}
+    path = save_bookings(saved, tmp_path / "b.json")
+    assert load_bookings(path) == saved
+    assert load_bookings(tmp_path / "missing.json") == {}
+
+
+class OneCallHttp:
+    """Answers the class list once with `classes`, and records calls."""
+
+    def __init__(self, classes):
+        self.headers, self.cookies, self.calls, self._classes = {}, _Cookies(), 0, classes
+
+    def post(self, url, json=None, timeout=None):
+        self.calls += 1
+        return _Resp({"success": True, "data": {"classes": self._classes}})
+
+
+class _Cookies:
+    def set(self, *a, **k):
+        pass
+
+
+class _Resp:
+    status_code = 200
+
+    def __init__(self, payload):
+        self._payload = payload
+
+    def json(self):
+        return self._payload
+
+
+SAVED = {"2026-12-06": {"booked": True, "class": "Strongman"}, "2026-12-05": {"booked": True, "class": None}}
+
+
+def test_the_live_answer_wins_while_the_app_lists_the_day():
+    client = BoostappClient(SESSION, http=OneCallHttp([named(registered=False)]), saved=SAVED)
+    assert client.was_booked(TODAY, today=TODAY) is False
+    assert client.booked_class(TODAY, today=TODAY) is None
+
+
+def test_the_saved_answer_is_used_once_the_app_drops_the_day():
+    client = BoostappClient(SESSION, http=OneCallHttp([]), saved=SAVED)
+    assert client.was_booked(TODAY, today=TODAY) is True
+    assert client.booked_class(TODAY, today=TODAY) == "Strongman"
+
+
+def test_a_past_day_uses_the_save_without_asking_the_app():
+    http = OneCallHttp([])
+    client = BoostappClient(SESSION, http=http, saved=SAVED)
+    assert client.was_booked(date(2026, 12, 5), today=TODAY) is True
+    assert client.booked_class(date(2026, 12, 5), today=TODAY) is None
+    assert client.was_booked(date(2026, 12, 4), today=TODAY) is None
+    assert http.calls == 0
+
+
+def test_nothing_saved_and_not_listed_is_still_cant_tell():
+    client = BoostappClient(SESSION, http=OneCallHttp([]))
+    assert client.was_booked(TODAY, today=TODAY) is None

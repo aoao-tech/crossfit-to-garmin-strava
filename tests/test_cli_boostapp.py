@@ -177,3 +177,74 @@ def test_login_rejected_by_boostapp_saves_nothing(monkeypatch):
     result = CliRunner().invoke(cli.main, ["boostapp", "login"], input="login_x=fake\ndemo-box-code\n")
     assert result.exit_code == cli.EXIT_AUTH
     assert saved == {}
+
+
+# --- boostapp save ---------------------------------------------------------------
+
+from datetime import datetime as _dt
+
+
+class _Clock:
+    def __init__(self, hour):
+        self.hour = hour
+
+    def now(self, tz=None):
+        return _dt(2026, 12, 6, self.hour, 0, tzinfo=tz)
+
+
+class ListingBoostapp:
+    def __init__(self, classes=None, raises=None):
+        self._classes, self.raises = classes or [], raises
+
+    def classes(self, day):
+        if self.raises:
+            raise self.raises
+        return self._classes
+
+
+def _patch_save(monkeypatch, tmp_path, hour, client):
+    monkeypatch.setattr(cli, "datetime", _Clock(hour))
+    monkeypatch.setattr(cli.boostapp_mod, "load_session", lambda: {"cookie": "a=b", "box": "x"})
+    monkeypatch.setattr(cli.boostapp_mod, "BoostappClient", lambda session, **k: client)
+    monkeypatch.setenv("BOOSTAPP_BOOKINGS_PATH", str(tmp_path / "b.json"))
+    return tmp_path / "b.json"
+
+
+BOOKED = [{"startDate": "2026-12-06", "startTime": "20:00:00", "isClientRegistered": True, "className": "Strongman"}]
+
+
+def test_save_stores_todays_registration_without_printing_it(monkeypatch, tmp_path):
+    path = _patch_save(monkeypatch, tmp_path, 19, ListingBoostapp(BOOKED))
+    result = CliRunner().invoke(cli.main, ["boostapp", "save"])
+    assert result.exit_code == 0, result.output
+    assert "Saved today's registration." in result.output
+    assert "Strongman" not in result.output and "true" not in result.output.lower()
+    assert json.loads(path.read_text()) == {"2026-12-06": {"booked": True, "class": "Strongman"}}
+
+
+def test_save_before_19_saves_nothing(monkeypatch, tmp_path):
+    path = _patch_save(monkeypatch, tmp_path, 18, ListingBoostapp(BOOKED))
+    result = CliRunner().invoke(cli.main, ["boostapp", "save"])
+    assert result.exit_code == 0 and "Too early" in result.output
+    assert not path.exists()
+
+
+def test_save_after_the_app_dropped_the_day_keeps_the_earlier_save(monkeypatch, tmp_path):
+    path = _patch_save(monkeypatch, tmp_path, 22, ListingBoostapp([]))
+    path.write_text(json.dumps({"2026-12-06": {"booked": True, "class": "Strongman"}}))
+    result = CliRunner().invoke(cli.main, ["boostapp", "save"])
+    assert result.exit_code == 0 and "nothing to save" in result.output
+    assert json.loads(path.read_text()) == {"2026-12-06": {"booked": True, "class": "Strongman"}}
+
+
+def test_save_with_a_rejected_login_fails_naming_the_registration_app(monkeypatch, tmp_path):
+    _patch_save(monkeypatch, tmp_path, 19, ListingBoostapp(raises=BoostappAuthError("rejected")))
+    result = CliRunner().invoke(cli.main, ["boostapp", "save"])
+    assert result.exit_code == cli.EXIT_AUTH
+    assert P.EY_REGISTRATION in result.output
+
+
+def test_save_request_failure_exits_4(monkeypatch, tmp_path):
+    _patch_save(monkeypatch, tmp_path, 19, ListingBoostapp(raises=RuntimeError("Boostapp classes failed with HTTP 500")))
+    result = CliRunner().invoke(cli.main, ["boostapp", "save"])
+    assert result.exit_code == cli.EXIT_PROBLEM and "HTTP 500" in result.output

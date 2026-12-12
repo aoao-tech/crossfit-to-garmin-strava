@@ -111,7 +111,8 @@ def _boxes(arbox_client, crossfitey_client, boostapp_client) -> tuple[Box, ...]:
         booked_class = boostapp_client.booked_class if boostapp_client is not None else None
         why = "the app only answers for today and later"
         boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked, booked_class,
-                         wod_system=P.EY_WORKOUTS, booking_system=P.EY_REGISTRATION, cant_tell_reason=why))
+                         wod_system=P.EY_WORKOUTS, booking_system=P.EY_REGISTRATION, cant_tell_reason=why,
+                         no_past_answers=True))
     return tuple(boxes)
 
 

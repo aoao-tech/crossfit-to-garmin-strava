@@ -4,6 +4,7 @@ and the part that failed, and the rest of the run still happens."""
 from datetime import date, datetime
 
 from arbox_sync import problems as P
+from arbox_sync import sync as sync_mod
 from arbox_sync.arbox_client import ArboxAuthError, Section, Wod
 from arbox_sync.garmin_client import Activity
 from arbox_sync.strava_client import StravaActivity, StravaAuthError
@@ -50,9 +51,10 @@ def arbox(wod=WOD, booked=True, name="CrossFit"):
     return Box("arbox", call(wod), call(booked), call(name), wod_system=P.ARBOX, booking_system=P.ARBOX)
 
 
-def even_yehuda(wod=WOD, booked=None, name=None):
+def even_yehuda(wod=WOD, booked=None, name=None, no_past_answers=False):
     return Box("even_yehuda", call(wod), call(booked), call(name), wod_system=P.EY_WORKOUTS,
-               booking_system=P.EY_REGISTRATION, cant_tell_reason="the app only answers for today and later")
+               booking_system=P.EY_REGISTRATION, cant_tell_reason="the app only answers for today and later",
+               no_past_answers=no_past_answers)
 
 
 def run(garmin, boxes, days=1, strava=None):
@@ -101,6 +103,27 @@ def test_no_class_found_says_what_each_box_answered():
         "Booking check: finding the class you booked failed: Garmin has a HIIT, but no booked class was found "
         "(Arbox: not booked, Even Yehuda registration (the Boostapp booking app): can't tell (the app only "
         "answers for today and later)). Nothing was written for that day"]
+
+
+def test_a_past_day_the_app_cant_answer_for_is_skipped_without_failing(monkeypatch):
+    monkeypatch.setattr(sync_mod, "_today", lambda: date(2026, 12, 12))
+    counts, problems = run(FakeGarmin((hiit(),)), (arbox(booked=False), even_yehuda(no_past_answers=True)))
+    assert counts[Outcome.NO_BOX] == 1
+    assert problems.lines() == []
+
+
+def test_the_same_day_still_fails_on_the_day_itself(monkeypatch):
+    monkeypatch.setattr(sync_mod, "_today", lambda: DAY)
+    counts, problems = run(FakeGarmin((hiit(),)), (arbox(booked=False), even_yehuda(no_past_answers=True)))
+    assert counts[Outcome.NO_BOX] == 1
+    assert len(problems.lines()) == 1 and problems.lines()[0].startswith("Booking check:")
+
+
+def test_a_past_day_still_fails_when_a_booking_check_failed(monkeypatch):
+    monkeypatch.setattr(sync_mod, "_today", lambda: date(2026, 12, 12))
+    counts, problems = run(FakeGarmin((hiit(),)),
+                           (arbox(booked=False), even_yehuda(booked=RuntimeError("down"), no_past_answers=True)))
+    assert any(line.startswith("Booking check:") for line in problems.lines())
 
 
 def test_a_missing_class_name_is_reported_and_the_wod_still_written():

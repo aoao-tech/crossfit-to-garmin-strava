@@ -67,7 +67,8 @@ It never guesses: a booking check that fails counts as "can't tell", never as "n
 **The second box's bookings live in a Boostapp app**, which only shows today and later. That's why
 the sync runs **every day**, checking the same day's booking in the evening. For an older day (for
 example, a day a run missed) the second box can only say "can't tell", so a training day with no
-Arbox booking gets nothing written. You can add that WOD yourself.
+Arbox booking gets nothing written. You can add that WOD yourself. Such an older day doesn't fail
+the run again: the run on the day itself already emailed you about it.
 
 The second box needs both of its logins: `crossfitey login` for its WOD and `boostapp login` for its
 bookings. Without the booking login, every HIIT day fails the run.

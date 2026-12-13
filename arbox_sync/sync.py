@@ -23,14 +23,14 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 from enum import Enum
 from typing import Any, Callable, Sequence
 
 from arbox_sync import config
 from arbox_sync import problems as P
-from arbox_sync.arbox_client import Wod
+from arbox_sync.arbox_client import Section, Wod
 from arbox_sync.garmin_client import Activity
 from arbox_sync.strava_client import StravaAuthError, find_match
 
@@ -287,7 +287,18 @@ def resolve(day: date, boxes: Sequence[Box], problems: P.Problems | None = None)
     except Exception as exc:  # recorded, and the next day still runs
         problems.failed(box.wods_from, "reading the WOD", exc)
         return Resolved(box, None, wod_failed=True)
-    return Resolved(box, wod, _class_name(box, day, problems))
+    return Resolved(box, with_day_note(day, wod), _class_name(box, day, problems))
+
+
+def with_day_note(day: date, wod: Wod | None) -> Wod | None:
+    """The WOD with the day's one-off note (config.DAY_NOTES) on top, or the note alone."""
+    note = config.DAY_NOTES.get(day.isoformat())
+    if not note:
+        return wod
+    section = Section(title="", body=note, workout_type="")
+    if wod is None:
+        return Wod(day, config.FALLBACK_TITLE, (section,))
+    return replace(wod, sections=(section, *wod.sections))
 
 
 class WodResolver:

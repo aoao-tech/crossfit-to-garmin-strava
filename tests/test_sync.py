@@ -177,3 +177,17 @@ def test_activity_with_the_old_markers_counts_as_synced():
 
 def test_a_plain_description_is_not_a_sync_marker():
     assert not has_sync_marker("felt great, more info later")
+
+
+def test_day_note_goes_above_that_days_wod_only(monkeypatch):
+    from arbox_sync.sync import with_day_note
+    monkeypatch.setattr(config, "DAY_NOTES", {DAY.isoformat(): "Endurance: x4, no rest"})
+    noted = with_day_note(DAY, WOD)
+    assert noted.text.startswith("Endurance: x4, no rest\n\nMetcon\n12 SAMPLE PUSH PRESS")
+    other = date(2000, 1, 1)
+    assert with_day_note(other, WOD) is WOD
+    assert with_day_note(DAY, None).text == "Endurance: x4, no rest"
+
+
+def test_dec_13_endurance_note_is_set():
+    assert "20-minute time cap" in config.DAY_NOTES["2026-12-13"]

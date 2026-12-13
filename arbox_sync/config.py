@@ -47,6 +47,13 @@ STRAVA_RENEW_WARN_DAYS = int(os.getenv("STRAVA_RENEW_WARN_DAYS", "3"))
 
 FALLBACK_TITLE = os.getenv("SYNC_FALLBACK_TITLE", "CrossFit WOD")
 
+# One-off notes for a day, written above that day's WOD. For a class whose workout the box only
+# wrote on the board. Format: {"YYYY-MM-DD": "text"}. A day leaves the sync after 5 days.
+DAY_NOTES = {
+    "2026-12-13": ("Endurance: the metcon below once, with every rep count x4 "
+                   "(3 wall walks become 12). For completion, not AMRAP, no rest. 20-minute time cap."),
+}
+
 # Garmin activity types that count as a CrossFit session. No such activity on a day = no training.
 # Only HIIT: Cardio is kept for workouts outside the box, so the sync never touches it.
 TRAINING_TYPE_KEYS = frozenset(

@@ -141,3 +141,11 @@ def test_strava_gets_the_class_title_for_a_strongman_class_with_no_wod():
     wods = WodResolver((Box("arbox", lambda _day: None, lambda _day: True, lambda _day: "Strongman"),))
     assert sync_strava_day(DAY, (garmin_act(),), strava, wods, dry_run=False) == StravaOutcome.UPDATED
     assert strava.updates == [("99", "Strongman", config.SYNC_FOOTER)]
+
+
+def test_strava_gets_no_wod_for_a_weightlifting_class():
+    strava = FakeStrava([strava_act()])
+    wod = Wod(DAY, "CrossFit WOD", (Section("Metcon", "21-15-9", "General"),))
+    wods = WodResolver((Box("arbox", lambda _day: wod, lambda _day: True, lambda _day: "Weightlifting"),))
+    assert sync_strava_day(DAY, (garmin_act(),), strava, wods, dry_run=False) == StravaOutcome.UPDATED
+    assert strava.updates == [("99", "Weightlifting", config.SYNC_FOOTER)]

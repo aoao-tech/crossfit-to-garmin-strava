@@ -54,6 +54,9 @@ class Problems:
         what, login = describe(exc)
         self.add(system, part, what, login=login)
 
+    def extend(self, other: Problems) -> None:
+        self._seen.update(other._seen)
+
     def __bool__(self) -> bool:
         return bool(self._seen)
 

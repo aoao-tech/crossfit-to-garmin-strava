@@ -137,18 +137,20 @@ def _one_edit_at_most(a: str, b: str) -> bool:
 
 
 def build_update(activity: Activity, wod: Wod | None, class_name: str | None = None) -> Update | None:
-    """The change to make, or None. With no WOD, only a class with its own type is changed."""
+    """The change to make, or None.
+
+    A class with its own type (strength, mobility) gets its type and the class name as title, and
+    no WOD: the day's WOD isn't what you did there. Only the footer is written, so it's done once.
+    """
     if has_sync_marker(activity.description) or not is_untouched(activity):
         return None
     type_key = class_type(class_name)
+    if type_key is not None:
+        new_type = None if type_key == activity.type_key else type_key
+        return Update(activity.activity_id, class_name.strip(), config.SYNC_FOOTER, new_type)
     if wod is None:
-        if type_key is None or type_key == activity.type_key:
-            return None
-        return Update(activity.activity_id, class_name.strip(), config.SYNC_FOOTER, type_key)
-    description = f"{wod.text}\n\n{config.SYNC_FOOTER}"
-    if type_key is None or type_key == activity.type_key:
-        return Update(activity.activity_id, wod.title, description)
-    return Update(activity.activity_id, class_name.strip(), description, type_key)
+        return None
+    return Update(activity.activity_id, wod.title, f"{wod.text}\n\n{config.SYNC_FOOTER}")
 
 
 @dataclass(frozen=True)
@@ -282,12 +284,20 @@ def resolve(day: date, boxes: Sequence[Box], problems: P.Problems | None = None)
     box = pick_box(day, boxes, problems)
     if box is None:
         return Resolved(None, None)
+    # The class name comes first: a strength or mobility class gets no WOD, so its WOD isn't read.
+    # Its lookup problems count only when the name is used.
+    name_problems = P.Problems()
+    class_name = _class_name(box, day, name_problems)
+    if class_type(class_name) is not None:
+        problems.extend(name_problems)
+        return Resolved(box, None, class_name)
     try:
         wod = box.get_wod(day)
     except Exception as exc:  # recorded, and the next day still runs
         problems.failed(box.wods_from, "reading the WOD", exc)
         return Resolved(box, None, wod_failed=True)
-    return Resolved(box, with_day_note(day, wod), _class_name(box, day, problems))
+    problems.extend(name_problems)
+    return Resolved(box, with_day_note(day, wod), class_name)
 
 
 def with_day_note(day: date, wod: Wod | None) -> Wod | None:
@@ -382,9 +392,12 @@ def sync_strava_day(day: date, activities: tuple[Activity, ...], strava: Any, wo
     if dry_run:
         logger.debug("%s: would update the Strava activity too", day)
         return StravaOutcome.WOULD_UPDATE
-    # Same title as on Garmin. Strava's sport type is left as it is.
-    title = resolved.class_name.strip() if class_type(resolved.class_name) else wod.title
-    text = f"{wod.text}\n\n{config.SYNC_FOOTER}" if wod is not None else config.SYNC_FOOTER
+    # Same title and text as on Garmin (a strength or mobility class gets no WOD). Strava's sport
+    # type is left as it is.
+    if class_type(resolved.class_name):
+        title, text = resolved.class_name.strip(), config.SYNC_FOOTER
+    else:
+        title, text = wod.title, f"{wod.text}\n\n{config.SYNC_FOOTER}"
     _doing("writing the WOD into the activity", strava.update_activity, match, name=title, description=text)
     return StravaOutcome.UPDATED
 

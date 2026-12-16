@@ -39,10 +39,17 @@ def test_config_parses_word_type_pairs():
 
 # --- the update -----------------------------------------------------------------
 
-def test_strongman_update_changes_type_and_title():
+def test_strongman_update_changes_type_and_title_without_the_wod():
     update = build_update(act(), WOD, "Strongman")
     assert (update.name, update.type_key) == ("Strongman", "strength_training")
-    assert update.description.startswith("Metcon\n5 ATLAS STONES")
+    assert update.description == config.SYNC_FOOTER  # the day's WOD isn't what you did
+
+
+def test_no_strength_or_mobility_class_gets_the_days_wod():
+    for name in ("Weightlifting", "Strongman", "Strength", "Olympic Lifting", "Core Mobility", "Stretch"):
+        update = build_update(act(), WOD, name)
+        assert update.description == config.SYNC_FOOTER, name
+        assert update.name == name, name
 
 
 def test_regular_class_update_keeps_type_and_title():
@@ -291,3 +298,45 @@ def test_any_lifting_class_is_strength_training():
 def test_stretching_is_mobility():
     for name in ("Stretch", "Stretching", "מתיחות", "מתיחה וליבה"):
         assert class_type(name) == "mobility", name
+
+
+# --- a strength or mobility class never gets the day's WOD -------------------------------
+
+class FullGarmin(FakeGarmin):
+    def update_activity(self, activity_id, *, name, description, type_key=None):
+        self.updates.append((activity_id, name, description, type_key))
+
+
+def test_sync_writes_no_wod_for_a_weightlifting_class():
+    garmin = FullGarmin((act(),))
+    assert sync_day(DAY, garmin, box("Weightlifting"), dry_run=False) == Outcome.UPDATED
+    assert garmin.updates == [(1, "Weightlifting", config.SYNC_FOOTER, "strength_training")]
+
+
+def test_the_wod_isnt_even_read_for_a_strength_class():
+    def no_wod(_day):
+        raise AssertionError("the WOD was read")
+    resolved = resolve(DAY, (Box("ey", no_wod, lambda _day: True, lambda _day: "Weightlifting"),))
+    assert (resolved.wod, resolved.class_name, resolved.wod_failed) == (None, "Weightlifting", False)
+
+
+def test_a_broken_wod_site_doesnt_stop_a_mobility_class():
+    def broken(_day):
+        raise RuntimeError("502")
+    garmin = FullGarmin((act(),))
+    boxes = (Box("ey", broken, lambda _day: True, lambda _day: "Core Mobility"),)
+    assert sync_day(DAY, garmin, boxes, dry_run=False) == Outcome.UPDATED
+    assert garmin.updates == [(1, "Core Mobility", config.SYNC_FOOTER, "mobility")]
+
+
+def test_a_day_note_isnt_written_into_a_strength_class(monkeypatch):
+    monkeypatch.setitem(config.DAY_NOTES, DAY.isoformat(), "one-off note")
+    garmin = FullGarmin((act(),))
+    assert sync_day(DAY, garmin, box("Strongman"), dry_run=False) == Outcome.UPDATED
+    assert garmin.updates == [(1, "Strongman", config.SYNC_FOOTER, "strength_training")]
+
+
+def test_a_regular_class_still_gets_the_wod():
+    garmin = FullGarmin((act(),))
+    assert sync_day(DAY, garmin, box("CrossFit"), dry_run=False) == Outcome.UPDATED
+    assert garmin.updates == [(1, "CrossFit WOD", f"{WOD.text}\n\n{config.SYNC_FOOTER}", None)]

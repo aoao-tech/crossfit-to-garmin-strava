@@ -23,7 +23,7 @@ Garmin decides whether you trained. Your booking decides which box. That box fil
 |---|---|
 | No HIIT activity | Treated as a rest day. No box is contacted, not even for a booking check. |
 | Exactly one HIIT activity | It checks where you booked a class that day, then writes that box's WOD into it. |
-| The class you booked is Strongman or Mobility | The activity type changes too (see [Class types](#class-types)). |
+| The class you booked is a strength or mobility class | Only the type and title change, no WOD (see [Class types](#class-types)). |
 | Activity already synced (has the footer, or an older `[wod-sync]` one) | Skipped. It never edits the same activity twice. |
 | You renamed it or wrote a description yourself | Skipped. Your own edits are never overwritten. |
 | Training recorded but the box has no WOD that day | Nothing is changed. |
@@ -43,8 +43,8 @@ record HIIT on the watch.
 | Mobility or Flexibility | Mobility | the class name |
 | Anything else | HIIT | `CrossFit WOD` |
 
-A Strongman or Mobility class with no WOD posted still gets its type. Strava gets the same title,
-but its sport type stays as it is. The words are set in `SYNC_CLASS_TYPES`.
+These classes get no WOD in the description: the day's WOD isn't what you did there. Strava gets
+the same title and no WOD, but its sport type stays as it is. The words are set in `SYNC_CLASS_TYPES`.
 
 ## Two boxes
 

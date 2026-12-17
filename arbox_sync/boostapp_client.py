@@ -66,11 +66,16 @@ def day_answer(classes: Any, day: date) -> dict | None:
 
 
 def record_day(saved: dict, classes: Any, day: date, keep_days: int | None = None) -> dict:
-    """`saved` with `day`'s answer added (when the app lists the day) and old days dropped."""
+    """`saved` with `day`'s answer added (when the app lists the day) and old days dropped.
+
+    A registration seen once stays: a later save that doesn't show it (the class is over, or the app
+    is slow) never turns it back into "not booked".
+    """
     keep_days = config.BOOSTAPP_BOOKINGS_KEEP_DAYS if keep_days is None else keep_days
     out = dict(saved)
     answer = day_answer(classes, day)
-    if answer is not None:
+    earlier = out.get(day.isoformat())
+    if answer is not None and not (earlier and earlier["booked"] and not answer["booked"]):
         out[day.isoformat()] = answer
     oldest = (day - timedelta(days=keep_days)).isoformat()
     return {k: v for k, v in sorted(out.items()) if k >= oldest}
@@ -198,10 +203,17 @@ class BoostappClient:
         data = payload.get("data")
         return list(data.get("classes") or []) if isinstance(data, dict) else []
 
+    def _saved_yes(self, day: date) -> dict | None:
+        saved = self._saved.get(day.isoformat())
+        return saved if saved and saved["booked"] else None
+
     def was_booked(self, day: date, today: date | None = None) -> bool | None:
-        """Booked a class on `day`? The app's answer while it lists the day, then the saved one.
-        None (can't tell) when neither has the day."""
+        """Booked a class on `day`? A saved registration counts, even when the app no longer shows it.
+        Otherwise the app's answer while it lists the day, then the saved one. None (can't tell)
+        when neither has the day."""
         today = today or datetime.now(config.TIMEZONE).date()
+        if self._saved_yes(day):
+            return True
         if day >= today:
             live = booked_on(self.classes(day), day)
             if live is not None:
@@ -210,8 +222,10 @@ class BoostappClient:
         return saved["booked"] if saved else None
 
     def booked_class(self, day: date, today: date | None = None) -> str | None:
-        """The name of the class you booked on `day`: from the app while it lists the day, then the saved one."""
+        """The name of the class you booked on `day`: the saved registration, else from the app while it lists the day."""
         today = today or datetime.now(config.TIMEZONE).date()
+        if saved := self._saved_yes(day):
+            return saved["class"]
         if day >= today:
             classes = self.classes(day)
             if booked_on(classes, day) is not None:

@@ -90,7 +90,7 @@ jobs:
         env:
           BOOSTAPP_BOOKINGS: ${{ secrets.BOOSTAPP_BOOKINGS }}
         run: |
-          # Saved at 19:00 by the save-registration workflow, because the app drops the day before this run.
+          # Saved in the evening by the save-registration workflow, because the app drops the day before this run.
           [ -n "$BOOSTAPP_BOOKINGS" ] || exit 0
           umask 077
           printf '%s' "$BOOSTAPP_BOOKINGS" > "$RUNNER_TEMP/boostapp_bookings.json"

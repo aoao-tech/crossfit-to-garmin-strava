@@ -209,6 +209,16 @@ def test_record_day_keeps_earlier_days_and_drops_old_ones():
                    "2026-12-06": {"booked": True, "class": "Strongman"}}
 
 
+def test_a_registration_seen_once_stays_through_later_saves():
+    saved = {"2026-12-06": {"booked": True, "class": "Strongman"}}
+    assert record_day(saved, [named(registered=False)], TODAY) == saved
+
+
+def test_a_later_save_catches_a_registration_made_after_the_first_save():
+    saved = {"2026-12-06": {"booked": False, "class": None}}
+    assert record_day(saved, [named()], TODAY) == {"2026-12-06": {"booked": True, "class": "Strongman"}}
+
+
 def test_a_day_the_app_no_longer_lists_keeps_the_earlier_save():
     saved = {"2026-12-06": {"booked": True, "class": "Strongman"}}
     assert record_day(saved, [], TODAY) == saved
@@ -258,10 +268,21 @@ class _Resp:
 SAVED = {"2026-12-06": {"booked": True, "class": "Strongman"}, "2026-12-05": {"booked": True, "class": None}}
 
 
-def test_the_live_answer_wins_while_the_app_lists_the_day():
-    client = BoostappClient(SESSION, http=OneCallHttp([named(registered=False)]), saved=SAVED)
+def test_a_saved_registration_beats_a_later_not_registered_from_the_app():
+    http = OneCallHttp([named(registered=False)])
+    client = BoostappClient(SESSION, http=http, saved=SAVED)
+    assert client.was_booked(TODAY, today=TODAY) is True
+    assert client.booked_class(TODAY, today=TODAY) == "Strongman"
+    assert http.calls == 0
+
+
+def test_the_live_answer_wins_over_a_saved_not_registered():
+    saved = {"2026-12-06": {"booked": False, "class": None}}
+    client = BoostappClient(SESSION, http=OneCallHttp([named()]), saved=saved)
+    assert client.was_booked(TODAY, today=TODAY) is True
+    assert client.booked_class(TODAY, today=TODAY) == "Strongman"
+    client = BoostappClient(SESSION, http=OneCallHttp([named(registered=False)]), saved=saved)
     assert client.was_booked(TODAY, today=TODAY) is False
-    assert client.booked_class(TODAY, today=TODAY) is None
 
 
 def test_the_saved_answer_is_used_once_the_app_drops_the_day():

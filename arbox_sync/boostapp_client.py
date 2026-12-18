@@ -3,7 +3,7 @@
 Some boxes take bookings in a Boostapp app, which is a thin shell around the
 app.boostapp.co.il website. One call lists the box's classes from today onward, each with
 `isClientRegistered`. A day drops off that list once its last class is over, which is before the night's sync.
-So your registration is saved earlier in the evening (`boostapp save`, a small JSON of
+So your registration is saved through the day (`boostapp save`, a small JSON of
 {date: {"booked": true/false, "class": name}}) and read from there once the app no longer lists
 the day. With nothing saved, a day the app doesn't list is "can't tell" (None), never "not booked".
 

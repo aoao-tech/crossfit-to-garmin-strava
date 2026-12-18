@@ -30,10 +30,11 @@ CROSSFITEY_SESSION_FILENAME = "crossfitey_session.json"
 BOOSTAPP_BASE = os.getenv("BOOSTAPP_BASE", "https://app.boostapp.co.il")
 BOOSTAPP_COOKIE_DOMAIN = "app.boostapp.co.il"
 BOOSTAPP_SESSION_FILENAME = "boostapp_session.json"
-# The app drops a day's classes once its last class is over, before the night's sync. So your
-# registration is saved earlier in the evening (`boostapp save`) and the sync reads it from there.
-# A save before this hour (Israel time) is skipped: you may still register later that day.
-BOOSTAPP_SAVE_FROM_HOUR = int(os.getenv("BOOSTAPP_SAVE_FROM_HOUR", "19"))
+# The app drops a day's classes around its last class (on Fridays by mid-afternoon), before the
+# night's sync. So your registration is saved through the day (`boostapp save`) and the sync reads it
+# from there. A registration seen once is kept, so an early "not registered" is fixed by a later save.
+# A save before this hour (Israel time) is skipped: nothing to see yet.
+BOOSTAPP_SAVE_FROM_HOUR = int(os.getenv("BOOSTAPP_SAVE_FROM_HOUR", "6"))
 BOOSTAPP_BOOKINGS_FILENAME = "boostapp_bookings.json"
 BOOSTAPP_BOOKINGS_KEEP_DAYS = 10  # longer than the sync's look-back
 

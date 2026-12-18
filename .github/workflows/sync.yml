@@ -90,7 +90,7 @@ jobs:
         env:
           BOOSTAPP_BOOKINGS: ${{ secrets.BOOSTAPP_BOOKINGS }}
         run: |
-          # Saved in the evening by the save-registration workflow, because the app drops the day before this run.
+          # Saved through the day by the save-registration workflow, because the app drops the day before this run.
           [ -n "$BOOSTAPP_BOOKINGS" ] || exit 0
           umask 077
           printf '%s' "$BOOSTAPP_BOOKINGS" > "$RUNNER_TEMP/boostapp_bookings.json"
@@ -115,7 +115,7 @@ jobs:
           CROSSFITEY_SESSION_PATH: ${{ runner.temp }}/crossfitey_session.json
           # Optional booking check for the second box. Absent file = its bookings can't be checked.
           BOOSTAPP_SESSION_PATH: ${{ runner.temp }}/boostapp_session.json
-          # Registrations saved earlier in the evening, used once the app no longer lists the day.
+          # Registrations saved earlier in the day, used once the app no longer lists the day.
           BOOSTAPP_BOOKINGS_PATH: ${{ runner.temp }}/boostapp_bookings.json
           # Optional extra destination. The file is absent when the secret is unset: Strava is skipped.
           STRAVA_SESSION_PATH: ${{ runner.temp }}/strava_session.json

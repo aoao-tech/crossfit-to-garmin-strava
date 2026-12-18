@@ -296,7 +296,7 @@ def boostapp_booked(day: date) -> None:
 def boostapp_save() -> None:
     """Save today's registration, so the night's sync still finds it after the app drops the day.
 
-    Run in the evening (from BOOSTAPP_SAVE_FROM_HOUR, 19:00): earlier you may still register.
+    Run through the day (from BOOSTAPP_SAVE_FROM_HOUR, 06:00). A registration seen once is kept.
     Prints no class names and no booking details.
     """
     now = datetime.now(config.TIMEZONE)

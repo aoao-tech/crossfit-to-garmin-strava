@@ -47,3 +47,43 @@ def test_sync_auth_error_exits_2(monkeypatch):
     result = CliRunner().invoke(cli.main, ["sync", "--apply"])
     assert result.exit_code == 2
     assert "Arbox rejected" in result.output
+
+
+def _patch_lost_day(monkeypatch, tmp_path, lost_day):
+    _patch(monkeypatch, {})
+
+    def fake_run(end_day, *, days, garmin, boxes, strava, dry_run, problems=None):
+        from collections import Counter
+        problems.add("Booking check", "finding the class you booked", "no booked class", day=lost_day)
+        return Counter({Outcome.NO_BOX: 1})
+
+    monkeypatch.setattr(cli, "run_sync", fake_run)
+    monkeypatch.setattr(cli, "_today", lambda: date(2026, 12, 18))
+    path = tmp_path / "reported_days.json"
+    monkeypatch.setenv("REPORTED_DAYS_PATH", str(path))
+    return path
+
+
+def test_a_lost_day_fails_one_run_only(monkeypatch, tmp_path):
+    path = _patch_lost_day(monkeypatch, tmp_path, date(2026, 12, 16))
+    first = CliRunner().invoke(cli.main, ["sync", "--apply", "--date", "2026-12-18"])
+    assert first.exit_code == cli.EXIT_PROBLEM
+    assert path.read_text() == '["2026-12-16"]'
+    second = CliRunner().invoke(cli.main, ["sync", "--apply", "--date", "2026-12-18"])
+    assert second.exit_code == 0
+    assert "already reported" in second.output
+
+
+def test_a_dry_run_still_shows_a_lost_day_and_stores_nothing(monkeypatch, tmp_path):
+    path = _patch_lost_day(monkeypatch, tmp_path, date(2026, 12, 16))
+    path.write_text('["2026-12-16"]')
+    result = CliRunner().invoke(cli.main, ["sync", "--date", "2026-12-18"])
+    assert result.exit_code == cli.EXIT_PROBLEM
+    assert path.read_text() == '["2026-12-16"]'
+
+
+def test_old_reported_days_are_dropped(monkeypatch, tmp_path):
+    path = _patch_lost_day(monkeypatch, tmp_path, date(2026, 12, 18))
+    path.write_text('["2026-11-01", "2026-12-16"]')
+    CliRunner().invoke(cli.main, ["sync", "--apply", "--date", "2026-12-18"])
+    assert path.read_text() == '["2026-12-16", "2026-12-18"]'

@@ -222,8 +222,8 @@ def test_save_stores_todays_registration_without_printing_it(monkeypatch, tmp_pa
     assert json.loads(path.read_text()) == {"2026-12-06": {"booked": True, "class": "Strongman"}}
 
 
-def test_save_before_19_saves_nothing(monkeypatch, tmp_path):
-    path = _patch_save(monkeypatch, tmp_path, 18, ListingBoostapp(BOOKED))
+def test_save_before_noon_saves_nothing(monkeypatch, tmp_path):
+    path = _patch_save(monkeypatch, tmp_path, 11, ListingBoostapp(BOOKED))
     result = CliRunner().invoke(cli.main, ["boostapp", "save"])
     assert result.exit_code == 0 and "Too early" in result.output
     assert not path.exists()

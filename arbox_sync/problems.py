@@ -10,6 +10,7 @@ from __future__ import annotations
 import os
 from collections import Counter
 from dataclasses import dataclass
+from datetime import date
 
 GARMIN = "Garmin"
 ARBOX = "Arbox"
@@ -46,9 +47,14 @@ def describe(exc: BaseException) -> tuple[str, bool]:
 class Problems:
     def __init__(self) -> None:
         self._seen: Counter[Problem] = Counter()
+        self._days: dict[Problem, set[date]] = {}
 
-    def add(self, system: str, part: str, what: str, *, login: bool = False) -> None:
-        self._seen[Problem(system, part, what, login)] += 1
+    def add(self, system: str, part: str, what: str, *, login: bool = False, day: date | None = None) -> None:
+        """`day`: the day this problem is about, for a problem that stays the same on every run (a lost day)."""
+        problem = Problem(system, part, what, login)
+        self._seen[problem] += 1
+        if day is not None:
+            self._days.setdefault(problem, set()).add(day)
 
     def failed(self, system: str, part: str, exc: BaseException) -> None:
         what, login = describe(exc)
@@ -56,6 +62,30 @@ class Problems:
 
     def extend(self, other: Problems) -> None:
         self._seen.update(other._seen)
+        for problem, days in other._days.items():
+            self._days.setdefault(problem, set()).update(days)
+
+    def days(self) -> set[date]:
+        """Every day a problem was tied to."""
+        return set().union(*self._days.values()) if self._days else set()
+
+    def without_reported(self, reported: set[date]) -> tuple[Problems, int]:
+        """The problems still worth an email, and how many were left out.
+
+        A problem is left out only when it is tied to days and an earlier run already emailed
+        about every one of them, so a lost day fails one run, not every run until it leaves the
+        look-back. Problems tied to no day (a login, a site that's down) are always kept.
+        """
+        kept, left_out = Problems(), 0
+        for problem, times in self._seen.items():
+            days = self._days.get(problem)
+            if days and days <= reported:
+                left_out += 1
+                continue
+            kept._seen[problem] = times
+            if days:
+                kept._days[problem] = set(days)
+        return kept, left_out
 
     def __bool__(self) -> bool:
         return bool(self._seen)

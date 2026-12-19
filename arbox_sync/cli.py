@@ -147,6 +147,21 @@ def _strava_followup(client: strava_mod.StravaClient | None, counts) -> int:
     return 0
 
 
+def _load_reported() -> set[date]:
+    try:
+        raw = json.loads(config.reported_days_path().read_text(encoding="utf-8"))
+        return {date.fromisoformat(d) for d in raw}
+    except (OSError, ValueError, TypeError):
+        return set()
+
+
+def _save_reported(days: set[date], today: date) -> None:
+    keep = sorted(d for d in days if d >= today - timedelta(days=config.REPORTED_DAYS_KEEP))
+    path = config.reported_days_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps([d.isoformat() for d in keep]), encoding="utf-8")
+
+
 @main.command()
 @click.option("--date", "day", callback=_parse_date, help="Last day to process, default today (Asia/Jerusalem).")
 @click.option("--backfill", "days", default=config.DEFAULT_LOOKBACK_DAYS, show_default=True,
@@ -171,6 +186,14 @@ def sync(day: date, days: int, apply: bool) -> None:
     if counts[Outcome.AMBIGUOUS]:
         click.echo("WARNING: some days had two HIITs and were left unchanged.", err=True)
     code = _strava_followup(strava_client, counts)
+    if apply:
+        # A lost day looks the same on every run: email it once, then just count it.
+        reported = _load_reported()
+        problems, left_out = problems.without_reported(reported)
+        if left_out:
+            click.echo(f"{left_out} problem(s) already reported by an earlier run, not failing again.")
+        if problems.days() - reported:
+            _save_reported(reported | problems.days(), _today())
     if problems:
         click.echo(f"FAILED: {len(problems)} problem(s), in {', '.join(problems.systems())}:", err=True)
         for problem, times in problems.items():
@@ -296,7 +319,7 @@ def boostapp_booked(day: date) -> None:
 def boostapp_save() -> None:
     """Save today's registration, so the night's sync still finds it after the app drops the day.
 
-    Run in the evening (from BOOSTAPP_SAVE_FROM_HOUR, 19:00): earlier you may still register.
+    Run from noon to evening (from BOOSTAPP_SAVE_FROM_HOUR, 12:00). A registration seen once is kept.
     Prints no class names and no booking details.
     """
     now = datetime.now(config.TIMEZONE)

@@ -235,7 +235,7 @@ def pick_box(day: date, boxes: Sequence[Box], problems: P.Problems | None = None
     if booked:
         problems.add("Booking check", "choosing the box",
                      f"Garmin has a HIIT, but a class was booked at more than one box ({found}). "
-                     "Nothing was written for that day")
+                     "Nothing was written for that day", day=day)
         return None
     if (day < _today() and not any(answer == _FAILED for _, answer in answers)
             and all(box.no_past_answers for box, answer in answers if answer is None)
@@ -246,13 +246,13 @@ def pick_box(day: date, boxes: Sequence[Box], problems: P.Problems | None = None
         logger.debug("%s: no booking found and some box can't tell; writing nothing", day)
         problems.add("Booking check", "finding the class you booked",
                      f"Garmin has a HIIT, but no booked class was found ({found}). "
-                     "Nothing was written for that day")
+                     "Nothing was written for that day", day=day)
         return None
     logger.debug("%s: booked nowhere -> default box (%s)", day, DEFAULT_BOX.name if DEFAULT_BOX else "none set")
     if DEFAULT_BOX is None:
         problems.add("Booking check", "finding the class you booked",
                      f"Garmin has a HIIT, but no booked class was found ({found}). "
-                     "Nothing was written for that day")
+                     "Nothing was written for that day", day=day)
     return DEFAULT_BOX
 
 

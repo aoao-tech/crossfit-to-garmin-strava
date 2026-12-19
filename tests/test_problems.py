@@ -197,3 +197,25 @@ def test_no_booking_check_happens_on_a_day_without_hiit():
     rest_day = FakeGarmin((Activity(1, "Run", "", "running", "2026-12-11 07:00:00"),))
     _, problems = run(rest_day, (arbox(booked=RuntimeError("down")), even_yehuda(booked=RuntimeError("down"))))
     assert not problems
+
+
+def test_a_lost_day_is_tied_to_its_day():
+    _, problems = run(FakeGarmin((hiit(),)), (arbox(booked=False), even_yehuda(booked=None)))
+    assert problems.days() == {DAY}
+
+
+def test_a_problem_already_reported_for_every_day_is_left_out():
+    problems = P.Problems()
+    problems.add("Booking check", "finding the class you booked", "x", day=date(2026, 12, 16))
+    problems.add(P.GARMIN, "logging in", "expired", login=True)
+    kept, left_out = problems.without_reported({date(2026, 12, 16)})
+    assert left_out == 1
+    assert kept.lines() == ["Garmin: logging in failed: expired"]
+
+
+def test_a_new_day_with_the_same_problem_is_still_reported():
+    problems = P.Problems()
+    problems.add("Booking check", "finding the class you booked", "x", day=date(2026, 12, 16))
+    problems.add("Booking check", "finding the class you booked", "x", day=date(2026, 12, 18))
+    kept, left_out = problems.without_reported({date(2026, 12, 16)})
+    assert left_out == 0 and kept.days() == {date(2026, 12, 16), date(2026, 12, 18)}

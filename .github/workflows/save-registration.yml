@@ -1,9 +1,9 @@
 # Saves today's registration in the Even Yehuda booking app (Boostapp) into the BOOSTAPP_BOOKINGS secret.
 # The app drops a day's classes once its last class is over, before the 22:17 sync. The sync then reads
 # the saved registration. Only the booking app is read: no Arbox, Garmin or Strava.
-# Started by cron-job.org at :25 and :55 from 06:25 to 21:55 Israel time, just before classes start
-# (see README). The app drops the day around its last class, by mid-afternoon on Fridays. A registration
-# seen once is kept. The command skips a run before 06:00.
+# Started by cron-job.org at :25 and :55 from 12:25 to 19:55 Israel time (see README). The app keeps the
+# day until around its last class, so a morning registration is still there at noon, and Fridays end at
+# 15:30. A registration seen once is kept. The command skips a run before 12:00.
 # Logs never say whether you booked or which class.
 name: save-registration
 

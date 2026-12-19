@@ -33,8 +33,9 @@ BOOSTAPP_SESSION_FILENAME = "boostapp_session.json"
 # The app drops a day's classes around its last class (on Fridays by mid-afternoon), before the
 # night's sync. So your registration is saved through the day (`boostapp save`) and the sync reads it
 # from there. A registration seen once is kept, so an early "not registered" is fixed by a later save.
-# A save before this hour (Israel time) is skipped: nothing to see yet.
-BOOSTAPP_SAVE_FROM_HOUR = int(os.getenv("BOOSTAPP_SAVE_FROM_HOUR", "6"))
+# A save before this hour (Israel time) is skipped: the day stays listed until its last class, so a
+# morning registration is still there at noon.
+BOOSTAPP_SAVE_FROM_HOUR = int(os.getenv("BOOSTAPP_SAVE_FROM_HOUR", "12"))
 BOOSTAPP_BOOKINGS_FILENAME = "boostapp_bookings.json"
 BOOSTAPP_BOOKINGS_KEEP_DAYS = 10  # longer than the sync's look-back
 
@@ -103,6 +104,10 @@ LEGACY_SYNC_MARKERS = ("[wod-sync]", "[arbox-sync]")
 # Runs are daily; 5 days back catches up days a run missed (Arbox days; a missed Even Yehuda
 # day can't be checked any more, so it gets nothing written).
 DEFAULT_LOOKBACK_DAYS = int(os.getenv("SYNC_LOOKBACK_DAYS", "5"))
+# Days a booking problem was already emailed about. A lost day looks the same on every run, so it
+# fails one run only. Kept a little longer than the look-back.
+REPORTED_DAYS_FILENAME = "reported_days.json"
+REPORTED_DAYS_KEEP = DEFAULT_LOOKBACK_DAYS + 5
 
 
 def arbox_token_path() -> Path:
@@ -143,6 +148,14 @@ def boostapp_bookings_path() -> Path:
     if override:
         return Path(override).expanduser()
     return Path.home() / ".garmin-to-arbox" / BOOSTAPP_BOOKINGS_FILENAME
+
+
+def reported_days_path() -> Path:
+    """Where the days already emailed about are kept. CI uses REPORTED_DAYS_PATH."""
+    override = os.getenv("REPORTED_DAYS_PATH")
+    if override:
+        return Path(override).expanduser()
+    return Path.home() / ".garmin-to-arbox" / REPORTED_DAYS_FILENAME
 
 
 def boostapp_session_path() -> Path:

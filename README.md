@@ -227,9 +227,9 @@ To set it up for your own copy:
 
 **Saving the second box's registration through the day.** The Even Yehuda booking app drops a day around its last
 class (on Fridays by mid-afternoon), before the 22:17 sync. So a second, small workflow, `save-registration`, reads only
-that app a few minutes before each half hour and keeps your registration for the day in the `BOOSTAPP_BOOKINGS` secret,
+that app twice an hour from 12:25 to 19:55 and keeps your registration for the day in the `BOOSTAPP_BOOKINGS` secret,
 where the sync finds it. A registration seen once stays, even if the app stops showing it later. It needs its own
-cron-job.org job: same as above, with `save-registration.yml` in the URL and the schedule `25,55 6-21 * * *`. GitHub's
+cron-job.org job: same as above, with `save-registration.yml` in the URL and the schedule `25,55 12-19 * * *`. GitHub's
 own schedule runs it at about 14:30 and 19:30 as a backup.
 
 The workflow needs these secrets:

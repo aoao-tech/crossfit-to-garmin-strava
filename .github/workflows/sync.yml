@@ -4,6 +4,7 @@
 # Logs print counts only, never names, IDs, tokens or workout text.
 # Anything that fails (a login, a request, a HIIT day with no booked class) fails the run with one line per problem
 # naming the system and the part, so GitHub emails the repository owner. Strava also fails a run a few days before its monthly login expires.
+# A HIIT day with no booked class fails one run only, so a lost day is emailed once.
 name: sync
 
 on:
@@ -95,6 +96,15 @@ jobs:
           umask 077
           printf '%s' "$BOOSTAPP_BOOKINGS" > "$RUNNER_TEMP/boostapp_bookings.json"
 
+      - name: Restore days already reported from secret (optional)
+        env:
+          REPORTED_DAYS: ${{ secrets.REPORTED_DAYS }}
+        run: |
+          # A lost day fails one run only. Without this secret every run emails it again.
+          umask 077
+          printf '%s' "${REPORTED_DAYS:-[]}" > "$RUNNER_TEMP/reported_days.json"
+          sha256sum "$RUNNER_TEMP/reported_days.json" | cut -d' ' -f1 > "$RUNNER_TEMP/reported.sha"
+
       - name: Restore Strava session from secret (optional)
         env:
           STRAVA_SESSION: ${{ secrets.STRAVA_SESSION }}
@@ -104,7 +114,7 @@ jobs:
             exit 0
           fi
           umask 077
-          printf '%s' "$STRAVA_SESSION" > "$RUNNER_TEMP/strava_session.json"
+          printf '%s' "$STRAVA_SESSION" > "$RUNNER_TEMP/strava_session.json" "$RUNNER_TEMP/reported_days.json"
           sha256sum "$RUNNER_TEMP/strava_session.json" | cut -d' ' -f1 > "$RUNNER_TEMP/strava.sha"
 
       - name: Sync
@@ -117,6 +127,8 @@ jobs:
           BOOSTAPP_SESSION_PATH: ${{ runner.temp }}/boostapp_session.json
           # Registrations saved earlier in the day, used once the app no longer lists the day.
           BOOSTAPP_BOOKINGS_PATH: ${{ runner.temp }}/boostapp_bookings.json
+          # Days a booking problem was already emailed about.
+          REPORTED_DAYS_PATH: ${{ runner.temp }}/reported_days.json
           # Optional extra destination. The file is absent when the secret is unset: Strava is skipped.
           STRAVA_SESSION_PATH: ${{ runner.temp }}/strava_session.json
           INPUT_DATE: ${{ inputs.date }}
@@ -135,6 +147,27 @@ jobs:
           if [ -n "$INPUT_DATE" ]; then args+=(--date "$INPUT_DATE"); fi
           if [ "$INPUT_DRY_RUN" = "true" ]; then vflag="-v"; else args+=(--apply); fi
           python -m arbox_sync $vflag "${args[@]}"
+
+      - name: Save days already reported back to the secret
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.SECRETS_PAT }}
+        run: |
+          f="$RUNNER_TEMP/reported_days.json"
+          [ -f "$f" ] && [ -f "$RUNNER_TEMP/reported.sha" ] || exit 0
+          if [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$RUNNER_TEMP/reported.sha")" ]; then
+            exit 0
+          fi
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::SECRETS_PAT is not set, so a lost day will be reported again on the next run."
+            exit 0
+          fi
+          if gh secret set REPORTED_DAYS --repo "$GITHUB_REPOSITORY" < "$f"; then
+            echo "Stored."
+          else
+            echo "::warning::Could not store the reported days (check SECRETS_PAT)."
+          fi
+        shell: bash
 
       - name: Save refreshed Garmin tokens back to the secret
         if: always()
@@ -186,7 +219,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.SECRETS_PAT }}
         run: |
-          f="$RUNNER_TEMP/strava_session.json"
+          f="$RUNNER_TEMP/strava_session.json" "$RUNNER_TEMP/reported_days.json"
           [ -f "$f" ] || exit 0
           [ -f "$RUNNER_TEMP/strava.sha" ] || exit 0
           if [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$RUNNER_TEMP/strava.sha")" ]; then
@@ -206,4 +239,4 @@ jobs:
 
       - name: Remove token files
         if: always()
-        run: rm -f "$RUNNER_TEMP/garmin_tokens.json" "$RUNNER_TEMP/crossfitey_session.json" "$RUNNER_TEMP/boostapp_session.json" "$RUNNER_TEMP/boostapp_bookings.json" "$RUNNER_TEMP/strava_session.json"
+        run: rm -f "$RUNNER_TEMP/garmin_tokens.json" "$RUNNER_TEMP/crossfitey_session.json" "$RUNNER_TEMP/boostapp_session.json" "$RUNNER_TEMP/boostapp_bookings.json" "$RUNNER_TEMP/strava_session.json" "$RUNNER_TEMP/reported_days.json"

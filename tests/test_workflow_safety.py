@@ -30,3 +30,12 @@ def test_default_permissions_are_read_only():
     for wf in WORKFLOWS:
         text = wf.read_text(encoding="utf-8")
         assert re.search(r"^permissions:\s*\n\s+contents:\s*read\s*$", text, re.M), wf.name
+
+
+def test_each_step_writes_and_reads_one_file_per_line():
+    """A stray second path after a redirect or an assignment breaks the step (Dec 19)."""
+    for wf in WORKFLOWS:
+        for line in wf.read_text(encoding="utf-8").splitlines():
+            text = line.strip()
+            if re.match(r'^(printf .*> |f=)"\$RUNNER_TEMP/[^"]+"', text):
+                assert text.count("$RUNNER_TEMP") == 1, f"{wf.name}: {text}"

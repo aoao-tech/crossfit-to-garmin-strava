@@ -114,7 +114,7 @@ jobs:
             exit 0
           fi
           umask 077
-          printf '%s' "$STRAVA_SESSION" > "$RUNNER_TEMP/strava_session.json" "$RUNNER_TEMP/reported_days.json"
+          printf '%s' "$STRAVA_SESSION" > "$RUNNER_TEMP/strava_session.json"
           sha256sum "$RUNNER_TEMP/strava_session.json" | cut -d' ' -f1 > "$RUNNER_TEMP/strava.sha"
 
       - name: Sync
@@ -219,7 +219,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.SECRETS_PAT }}
         run: |
-          f="$RUNNER_TEMP/strava_session.json" "$RUNNER_TEMP/reported_days.json"
+          f="$RUNNER_TEMP/strava_session.json"
           [ -f "$f" ] || exit 0
           [ -f "$RUNNER_TEMP/strava.sha" ] || exit 0
           if [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cat "$RUNNER_TEMP/strava.sha")" ]; then

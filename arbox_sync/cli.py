@@ -112,7 +112,7 @@ def _boxes(arbox_client, crossfitey_client, boostapp_client) -> tuple[Box, ...]:
         why = "the app no longer lists that day and no registration was saved for it"
         boxes.append(Box("even_yehuda", crossfitey_client.get_wod, booked, booked_class,
                          wod_system=P.EY_WORKOUTS, booking_system=P.EY_REGISTRATION, cant_tell_reason=why,
-                         no_past_answers=True))
+                         no_past_answers=True, skip_classes=config.EY_SKIP_CLASSES))
     return tuple(boxes)
 
 

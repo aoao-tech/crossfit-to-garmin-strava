@@ -95,6 +95,11 @@ DEFAULT_CLASS_TYPES = ("strongman|סטרונגמן|strength|כוח|weightlifting
                        "=strength_training,"
                        "mobility|מוביליטי|ניידות|flexibility|גמישות|stretch|מתיח=mobility")
 CLASS_NAME_TYPES = _class_types(os.getenv("SYNC_CLASS_TYPES", DEFAULT_CLASS_TYPES))
+# Classes at Even Yehuda that have nothing to do with the WOD (Open Box): a day you booked one is left
+# alone on Garmin and Strava, whatever the watch recorded. Matched like the words above, no typos.
+DEFAULT_EY_SKIP_CLASSES = "open box|אופן בוקס|אופנבוקס"
+EY_SKIP_CLASSES = tuple(w for w in (loose(x) for x in os.getenv("SYNC_EY_SKIP_CLASSES",
+                                                                 DEFAULT_EY_SKIP_CLASSES).split("|")) if w)
 # Every synced description ends with this footer. It is also how the sync knows an activity is
 # done (never write twice). Older activities carry an older marker instead, still recognized.
 PROJECT_URL = os.getenv("SYNC_PROJECT_URL", "https://github.com/aoao-tech/crossfit-to-garmin-strava")

@@ -10,6 +10,8 @@ Rules (pure functions, tested without network):
   becomes Strength Training, a Mobility class becomes Mobility, and gets the class name as its
   title. Any other class, or a class whose name isn't known, stays HIIT with the usual title.
   A Strongman or Mobility class still gets its type and title when the box posted no WOD for it.
+- A class the box marks as not a WOD class (Open Box at Even Yehuda) is left alone: no WOD, no type,
+  no title, on Garmin and Strava, and it never fails the run.
 - An activity already carrying the sync marker, or one the user renamed or described by hand,
   is never touched (idempotent, never overwrites manual edits).
 - The day's WOD is resolved once and written to every destination (Garmin, and Strava when
@@ -44,6 +46,7 @@ class Outcome(str, Enum):
     SKIPPED = "skipped"
     NO_BOX = "no_box"  # training, but which box isn't clear (or the empty default box): nothing written
     NO_WOD = "no_wod"
+    SKIPPED_CLASS = "skipped_class"  # a class that isn't a WOD class (Open Box): left alone
     ERROR = "error"  # a system failed for this day (see the problem lines): nothing written
     WOULD_UPDATE = "would_update"
     UPDATED = "updated"
@@ -52,6 +55,7 @@ class Outcome(str, Enum):
 class StravaOutcome(str, Enum):
     NOT_FOUND = "strava_not_found"  # Strava hasn't received this activity yet; a later run catches it
     SKIPPED = "strava_skipped"
+    SKIPPED_CLASS = "strava_skipped_class"
     NO_WOD = "strava_no_wod"
     WOULD_UPDATE = "strava_would_update"
     UPDATED = "strava_updated"
@@ -173,6 +177,12 @@ class Box:
     # The booking check can't answer for days before today. Such a day is skipped without failing:
     # the run on the day itself already reported it.
     no_past_answers: bool = False
+    # Class names (config.loose form) that aren't WOD classes: a day you booked one is left alone.
+    skip_classes: tuple[str, ...] = ()
+
+    def skips(self, class_name: str | None) -> bool:
+        name = config.loose(class_name or "")
+        return bool(name) and any(word in name for word in self.skip_classes)
 
     @property
     def wods_from(self) -> str:
@@ -262,6 +272,7 @@ class Resolved:
     wod: Wod | None
     class_name: str | None = None
     wod_failed: bool = False  # reading the WOD failed (recorded as a problem)
+    skipped: bool = False  # a class that isn't a WOD class (Open Box): nothing is written
 
 
 def _class_name(box: Box, day: date, problems: P.Problems) -> str | None:
@@ -288,6 +299,9 @@ def resolve(day: date, boxes: Sequence[Box], problems: P.Problems | None = None)
     # Its lookup problems count only when the name is used.
     name_problems = P.Problems()
     class_name = _class_name(box, day, name_problems)
+    if box.skips(class_name):
+        logger.debug("%s: booked a class that isn't a WOD class; left alone", day)
+        return Resolved(box, None, class_name, skipped=True)
     if class_type(class_name) is not None:
         problems.extend(name_problems)
         return Resolved(box, None, class_name)
@@ -340,6 +354,8 @@ def sync_day(day: date, garmin: Any, boxes: Sequence[Box], *, dry_run: bool,
     resolved = wods.get(day)
     if resolved.box is None:
         return Outcome.NO_BOX
+    if resolved.skipped:
+        return Outcome.SKIPPED_CLASS
     wod = resolved.wod
     if resolved.wod_failed:
         return Outcome.ERROR
@@ -386,6 +402,8 @@ def sync_strava_day(day: date, activities: tuple[Activity, ...], strava: Any, wo
         logger.debug("%s: Strava activity already synced or edited by hand", day)
         return StravaOutcome.SKIPPED
     resolved = wods.get(day)
+    if resolved.skipped:
+        return StravaOutcome.SKIPPED_CLASS
     wod = resolved.wod
     if wod is None and not class_type(resolved.class_name):
         return StravaOutcome.NO_WOD

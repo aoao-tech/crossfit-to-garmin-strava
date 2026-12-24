@@ -41,10 +41,13 @@ record HIIT on the watch.
 |---|---|---|
 | Strongman, Strength or Weightlifting | Strength Training | the class name |
 | Mobility or Flexibility | Mobility | the class name |
+| Open Box (Even Yehuda) | left as recorded | left as recorded |
 | Anything else | HIIT | `CrossFit WOD` |
 
 These classes get no WOD in the description: the day's WOD isn't what you did there. Strava gets
 the same title and no WOD, but its sport type stays as it is. The words are set in `SYNC_CLASS_TYPES`.
+
+An Open Box day isn't touched at all, on Garmin or Strava, and never fails the run.
 
 ## Two boxes
 
@@ -266,6 +269,7 @@ Optional environment variables:
 | `SYNC_LOOKBACK_DAYS` | `5` | default number of days per run |
 | `SYNC_ACTIVITY_TYPES` | `hiit` | Garmin activity types that count as a class (cardio does not: it's kept for workouts outside the box) |
 | `SYNC_CLASS_TYPES` | `strongman\|סטרונגמן\|strength\|כוח\|weightlifting\|powerlifting\|lifting\|olympic\|אולימפי\|הרמת משקולות=strength_training,mobility\|מוביליטי\|ניידות\|flexibility\|גמישות\|stretch\|מתיח=mobility` | Words in a class name and the Garmin activity type they set |
+| `SYNC_EY_SKIP_CLASSES` | `open box\|אופן בוקס\|אופנבוקס` | Even Yehuda class names left alone on Garmin and Strava |
 | `SYNC_FALLBACK_TITLE` | `CrossFit WOD` | title written to the activity |
 | `SYNC_PROJECT_URL` | this repo's URL | the link in the description footer (point it at your fork if you like) |
 | `ARBOX_BOXES_ID` | `23` | your home Arbox box id (used to check registration) |
